@@ -37,6 +37,7 @@ WEB_ROOT = PROJECT_ROOT / "web"
 DEFAULT_DATABASE = PROJECT_ROOT / ".atmos" / "agent_memory.sqlite3"
 HISTORY_LIMIT = 20
 MAX_ERROR_RECOVERIES = 2
+RECURSION_LIMIT = 1000
 logger = logging.getLogger(__name__)
 
 
@@ -174,7 +175,7 @@ async def stream_agent_events(
             async for event in agent.astream_events(
                 {"messages": messages},
                 version="v2",
-                config={"recursion_limit": 50},
+                config={"recursion_limit": RECURSION_LIMIT},
             ):
                 event_name = event.get("event")
                 data = event.get("data") or {}
