@@ -16,12 +16,10 @@ from urllib.parse import urlsplit
 
 import uvicorn
 import bleach
-from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from langchain_openai import ChatOpenAI
 from markdown_it import MarkdownIt
 from pydantic import BaseModel, Field
 
@@ -31,6 +29,7 @@ from agents.sqlite_memory import SQLiteMemory
 from shell.persistent_shell_manager_tools import (
     create_persistent_shell_manager_tools,
 )
+from llm import llm
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -40,7 +39,6 @@ HISTORY_LIMIT = 20
 MAX_ERROR_RECOVERIES = 2
 logger = logging.getLogger(__name__)
 
-load_dotenv(PROJECT_ROOT / ".env")
 
 MARKDOWN = MarkdownIt("commonmark", {"html": False, "breaks": True}).enable(
     ["table", "strikethrough"]
@@ -293,7 +291,7 @@ async def lifespan(app: FastAPI):
         path="./master_agent_8082api.py",
     )
     try:
-        model = ChatOpenAI(model=os.environ.get("OPENAI_MODEL", os.getenv("MODEL", "gpt-5.2")))
+        model = llm
         app.state.runtime = AgentRuntime(
             agent=create_master_agent(
                 model,

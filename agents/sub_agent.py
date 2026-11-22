@@ -84,4 +84,4 @@ def sub_agent(model: str | BaseChatModel) -> BaseTool:
 
 # create_shell_react_agent = create_master_agent
 
-# __all__ = ["create_master_agent", "create_shell_react_agent"]
+__all__ = ["sub_agent"]
