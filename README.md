@@ -35,8 +35,8 @@ Set the API key in the environment or in a project-root `.env` file:
 
 ```dotenv
 OPENAI_API_KEY=your_api_key
-# Optional; defaults to gpt-6-luna in the web app.
-OPENAI_MODEL=gpt-6-luna
+# Optional; defaults to gpt-5.2 in llm.py.
+OPENAI_MODEL=gpt-5.2
 ```
 
 Keep `.env` private; do not commit API keys.
@@ -56,6 +56,10 @@ python atmos.py --port 8080
 
 The app binds to loopback by default. **Do not expose it to untrusted networks:**
 the agent can execute commands in a local shell.
+
+Applications embedding `create_master_agent()` directly must manage the shell
+manager lifecycle themselves and call `stop_persistent_terminal` before
+exiting when it is no longer needed.
 
 ## Features
 
@@ -99,17 +103,25 @@ The browser UI uses these main endpoints:
 }
 ```
 
+## Local MCP resources
+
+The checked-in MCP registry is under `.atmos/mcp.md`. It currently documents
+a standalone DuckDuckGo Search server at `.atmos/mcp/duckduckgo_search/`.
+Atmos does not automatically load MCP servers as master-agent tools; connect
+to them from a compatible MCP client or start them separately.
+
 ## Project layout
 
 ```text
 .
 ├── atmos.py                 # FastAPI app, chat streaming, and runtime setup
+├── llm.py                   # OpenAI model configuration
 ├── agents/                  # Master/child agents, SQLite memory, tool factories
 ├── shell/                   # Persistent shell implementation, API template, tools
 ├── web/                     # Browser interface (HTML, CSS, JavaScript)
 ├── prompts/                 # Agent prompt and execution/delegation/memory protocols
 ├── documents/               # Architecture diagrams and module reference
-├── .atmos/                  # Runtime SQLite database, MCP servers/registry, and user resources
+├── .atmos/                  # Runtime database, MCP registry/servers, skills, and resources
 ├── requirements.txt
 └── LICENSE
 ```

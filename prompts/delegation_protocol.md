@@ -7,10 +7,12 @@ request. Delegation is optional: keep self-contained simple tasks direct.
 
 ## What the tool does
 
-- `query_sub_agent` accepts a child `system_prompt` and a `query`. It also
-  accepts optional `python_runtime`, `port`, and `startup_timeout` settings.
+- `query_sub_agent` accepts `sub_agent_name`, a child `system_prompt`, and a
+  `query`. It also accepts optional `python_runtime`, `port`, and
+  `startup_timeout` settings.
 - Each call creates a child agent using the same model as the master. The child
-  receives its own persistent-shell management tools and Atmos resource tools.
+  receives its own persistent-shell management tools and no memory, progress,
+  resource, or further delegation tools.
 - The master awaits the child's result before continuing. Delegation therefore
   returns as part of the current task; it is not a background job.
 - The child has no memory tools, no delegation tool, and no built-in persistent
@@ -41,6 +43,6 @@ request. Delegation is optional: keep self-contained simple tasks direct.
   background task system, or swarm orchestration. A skill or agent Markdown
   file that describes creating agents or swarms is guidance only; it does not
   add those capabilities to the program.
-- The current child implementation creates its own shell and uses the same
-  configured Atmos resource directory as the master. It does not pass through
-  the master's memory tools or conversation history.
+- The current child implementation creates its own shell and does not pass
+  through the master's memory, resource, progress, or conversation-history
+  tools.

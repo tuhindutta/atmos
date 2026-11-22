@@ -8,7 +8,7 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 
 
-llm = ChatOpenAI(model=os.environ.get("OPENAI_MODEL", os.getenv("MODEL", "gpt-5.2")))
+llm = ChatOpenAI(model=os.environ.get("OPENAI_MODEL", "gpt-5.2"))
 
 
 

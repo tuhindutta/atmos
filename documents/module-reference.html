@@ -178,6 +178,7 @@
       <h2>Directory structure</h2>
       <pre class="tree">.
 ├── atmos.py                         # FastAPI web application and agent event adapter
+├── llm.py                           # OpenAI model configuration
 ├── agents/                          # Agent assembly, memory, and tool factories
 │   ├── master_agent.py
 │   ├── sqlite_memory.py
@@ -207,18 +208,20 @@
 ├── .atmos/                          # Runtime database and user-created resources
 │   ├── agent_memory.sqlite3
 │   ├── agents/
+│   ├── mcp.md
+│   ├── mcp/
 │   ├── playground/
 │   └── skills/
 ├── requirements.txt
 └── LICENSE
 
 Local-only (ignored) paths: .venv/ (Python environment), .git/, __pycache__/,
-and archieved/ (legacy CLI scripts; not part of the tracked application).</pre>
+and generated shell scripts, SQLite database, and Python cache files (runtime artifacts).</pre>
       <div class="hint">
-        The active web entry point is <code>atmos.py</code>. The files under
-        <code>archieved/</code> are local ignored legacy scripts. In particular,
-        the old CLI runner still calls <code>SQLiteMemory.create_tools()</code>
-        without the active-thread callback required by the current API.
+        The active entry point is <code>atmos.py</code>. <code>.atmos/</code>
+        contains runtime data and user resources; its MCP registry and servers
+        are standalone resources and are not automatically loaded into the
+        master-agent toolset.
       </div>
     </section>
 
@@ -228,7 +231,6 @@ and archieved/ (legacy CLI scripts; not part of the tracked application).</pre>
       <a href="#shell">Shell</a>
       <a href="#browser">Browser UI</a>
       <a href="#supporting">Prompts &amp; runtime files</a>
-      <a href="#legacy">Local legacy scripts</a>
     </nav>
 
     <h2 class="section-title" id="web-app">Web application</h2>
@@ -362,7 +364,7 @@ and archieved/ (legacy CLI scripts; not part of the tracked application).</pre>
             <h4>Factory</h4>
             <div class="api">
               <div><code>create_master_agent(model, *, python_runtime="./.venv/bin/python", port=8082, startup_timeout=10.0, memory_tools=(), shell_tools=None, additional_tools=())</code></div>
-              <div><p>Combines shell tools, resource tools, <code>query_sub_agent</code>, supplied memory tools, and additional tools. If shell tools are omitted, creates a shell manager. Alias: <code>create_shell_react_agent</code>.</p></div>
+              <div><p>Combines shell tools, resource tools, <code>query_sub_agent</code>, supplied memory tools, and additional tools. If shell tools are omitted, creates a shell manager. Direct embedding applications must stop that manager when it is no longer needed. Alias: <code>create_shell_react_agent</code>.</p></div>
             </div>
           </div>
         </div>
@@ -440,12 +442,10 @@ and archieved/ (legacy CLI scripts; not part of the tracked application).</pre>
           <div class="api-group">
             <h4>Factory and nested tool</h4>
             <div class="api"><div><code>sub_agent(model: str | BaseChatModel) -&gt; BaseTool</code></div><div><p>Creates the <code>query_sub_agent</code> tool bound to the given model.</p></div></div>
-            <div class="api"><div><code>query_sub_agent(system_prompt, query, *, python_runtime="./.venv/bin/python", port=8083, startup_timeout=10.0)</code></div><div><p>Builds a temporary child LangGraph agent with shell and resource tools, invokes it for one query, returns its final content, and attempts terminal cleanup in <code>finally</code>.</p></div></div>
+            <div class="api"><div><code>query_sub_agent(sub_agent_name, system_prompt, query, *, python_runtime="./.venv/bin/python", port=8083, startup_timeout=10.0)</code></div><div><p>Builds a temporary child LangGraph agent with only shell tools, invokes it for one query, returns its final content, and attempts terminal cleanup in <code>finally</code>.</p></div></div>
           </div>
           <div class="hint">
-            This module defines its own <code>ATMOS_DIRECTORY</code> relative to
-            the <code>agents/</code> directory; the master-agent module points at
-            the project-root <code>.atmos/</code>.
+            The child does not receive resource, memory, progress, or delegation tools.
           </div>
         </div>
       </details>
@@ -652,38 +652,10 @@ and archieved/ (legacy CLI scripts; not part of the tracked application).</pre>
       </details>
     </div>
 
-    <h2 class="section-title" id="legacy">Local legacy scripts</h2>
-    <div class="module-list">
-      <details class="module">
-        <summary>
-          <span class="path">archieved/</span>
-          <span class="summary-note">Ignored local directory; not tracked application source</span>
-        </summary>
-        <div class="module-body">
-          <div class="api-group">
-            <h4>archieved/run_master_agent.py</h4>
-            <div class="api"><div><code>run_query(agent, query, prior_messages=None)</code></div><div><p>Invokes a one-shot agent query and feeds raised errors back for limited recovery.</p></div></div>
-            <div class="api"><div><code>positive_int(value)</code></div><div><p>Argparse converter rejecting non-integer or non-positive values.</p></div></div>
-            <div class="api"><div><code>build_parser()</code></div><div><p>Defines CLI query, thread, database, model, history, debug, and maintenance arguments.</p></div></div>
-            <div class="api"><div><code>print_history(memory, thread_id, limit)</code></div><div><p>Prints recent saved user/assistant messages.</p></div></div>
-            <div class="api"><div><code>run_turn(agent, memory, thread_id, query, history_limit)</code></div><div><p>Loads history, invokes the agent, and saves the completed turn.</p></div></div>
-            <div class="api"><div><code>run_interactive(agent, memory, thread_id, history_limit, debug)</code></div><div><p>Runs an interactive loop with thread/history/memory maintenance commands.</p></div></div>
-            <div class="api"><div><code>main(argv=None)</code></div><div><p>Parses CLI options, supports history maintenance, initializes the model/agent, and cleans up the shell manager.</p></div></div>
-          </div>
-          <div class="api-group">
-            <h4>archieved/atmos_cli.py</h4>
-            <div class="api"><div><code>respond_to_query(messages, model="gpt-3.5-turbo")</code></div><div><p>Uses the legacy OpenAI ChatCompletion API to return a text response.</p></div></div>
-            <div class="api"><div><code>main()</code></div><div><p>Provides minimal one-shot or interactive text chat and optional in-memory session history.</p></div></div>
-          </div>
-        </div>
-      </details>
-    </div>
-
     <footer>
-      This page describes the checked-in application modules plus the local
-      legacy directory explicitly marked above. The virtual environment,
-      generated shell API script, database contents, and Python cache files are
-      runtime artifacts rather than source modules.
+      This page describes the checked-in application modules. The virtual
+      environment, generated shell API script, database contents, and Python
+      cache files are runtime artifacts rather than source modules.
     </footer>
   </main>
 </body>

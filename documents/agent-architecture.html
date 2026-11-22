@@ -163,7 +163,7 @@
       <div class="grid">
         <div class="card model">
           <strong>Model</strong>
-          <span><code>ChatOpenAI</code>, configured by <code>OPENAI_MODEL</code> (default: <code>gpt-6-luna</code>).</span>
+          <span><code>ChatOpenAI</code>, configured by <code>OPENAI_MODEL</code> or <code>MODEL</code> (default: <code>gpt-5.2</code>). API configuration is loaded from <code>.env</code> or the environment.</span>
           <ul>
             <li>Receives the system prompt and conversation text.</li>
             <li>Chooses whether to answer or invoke a tool.</li>
@@ -208,8 +208,8 @@
         </div>
       </div>
       <p style="margin-top: 16px">
-        The child receives persistent-shell tools and Atmos resource tools; it
-        does not inherit the master's memory or progress tools.
+        The child receives only persistent-shell tools. It does not inherit the
+        master's memory, resource, progress, or delegation tools.
       </p>
     </section>
   </main>

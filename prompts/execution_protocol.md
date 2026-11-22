@@ -28,10 +28,9 @@ command sandbox.
 - `sudo` commands are allowed whenever required to complete the user's task.
   Use elevation only for operations that actually require it, and handle
   authentication prompts or permission failures clearly.
-- The CLI runner and the child-agent wrapper also stop their managed shells in
-  `finally` blocks on normal completion and ordinary exceptions. A direct
-  caller of `create_master_agent` must still ensure cleanup itself. Abrupt
-  process termination or host failure can prevent cleanup.
+- The web app lifespan and the child-agent wrapper stop their managed shells
+  after normal completion and ordinary exceptions. Abrupt process termination
+  or host failure can prevent cleanup.
 
 ## Local resources and files
 
