@@ -280,10 +280,6 @@ async def stream_agent_events(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     os.chdir(PROJECT_ROOT)
-    if not os.environ.get("OPENAI_API_KEY"):
-        raise RuntimeError(
-            "Set OPENAI_API_KEY in the environment or project .env file."
-        )
 
     memory = SQLiteMemory(app.state.database_path)
     shell_tools = create_persistent_shell_manager_tools(
