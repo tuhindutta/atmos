@@ -19,8 +19,12 @@ command sandbox.
   Check its state: use `poll_command` to wait for more output, or
   `send_command_input` when input is needed. A command may be reported as idle
   while it is still running or waiting silently.
-- Use `reset_shell` only when the user requests a fresh shell session. It
-  terminates the active command and resets the session state.
+- If `run_command` returns an active-command conflict (HTTP 409), do not retry
+  the command immediately. If the active command is still relevant, poll it or
+  provide input. If it is stale, stuck, or no longer needed, call
+  `reset_shell`, then retry the intended command. Reset terminates the active
+  command and clears shell state, including its working directory and
+  environment changes.
 - As soon as no more shell work is needed, call `stop_persistent_terminal`.
   Always stop it before responding or exiting, including after a task error
   when the shell is running. Do not leave the service running for possible
