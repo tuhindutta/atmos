@@ -4,13 +4,15 @@
 .atmos
 !.atmos/
 .atmos/*
+!.atmos/mcp.md
+!.atmos/mcp/
+!.atmos/mcp/**
 !.atmos/skills/
 .atmos/skills/*
 !.atmos/skills/mcp/
-!.atmos/skills/mcp/SKILL.md
-!.atmos/mcp/
-!.atmos/mcp/**
-!.atmos/mcp.md
+!.atmos/skills/mcp/**
+!.atmos/skills/evolution/
+!.atmos/skills/evolution/**
 *.ipynb
 archieved
 
