@@ -14,6 +14,7 @@ from shell.persistent_shell_manager_tools import (
     create_persistent_shell_manager_tools,
 )
 from agents.sub_agent import sub_agent
+from agents.query_image import create_query_image_tool
 
 
 ATMOS_DIRECTORY = Path(__file__).resolve().parent.parent / ".atmos"
@@ -59,6 +60,7 @@ def create_master_agent(
             sub_agent(model),
             *memory_tools,
             *additional_tools,
+            *create_query_image_tool(model)
         ],
         name="Atmos",
         system_prompt=system_prompt,
