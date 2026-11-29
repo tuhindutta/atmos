@@ -5,7 +5,7 @@ from pathlib import Path
 
 from langchain_core.messages import HumanMessage
 from langchain_core.language_models import BaseChatModel
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import tool
 
 
 def create_query_image_tool(model: BaseChatModel):
