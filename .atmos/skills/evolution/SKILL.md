@@ -1,164 +1,159 @@
 ---
 name: evolution
-description: Evolve the Atmos project through a controlled clone-based workflow covering planning, implementation, review, verification, and local startup.
+description: Evolve Atmos through a measurable, isolated workflow with all run artifacts in a consistently named directory.
 ---
 
 # Atmos evolution
 
-Use this skill when the user asks to improve, extend, redesign, or evaluate Atmos
-itself. Evolution work can change reasoning, capabilities, architecture, or
-performance, but must be evidence-based and isolated from the primary working
-tree.
+Use this skill when the user asks to improve, extend, redesign, or evaluate
+Atmos itself. Classify the work as one or more of cognitive (reasoning and
+planning), capability (tools, skills, agents, integrations), architectural
+(orchestration, state, memory, lifecycle), or performance (measured execution
+quality, latency, or resource use).
 
-## Evolution types
+## Non-negotiable rules
 
-Select only the types needed for the objective:
+- Put every artifact for an evolution—including the implementation clone,
+  notes, baseline snapshot, test results, and diff—inside its run directory
+  under `.atmos/evolutions/`.
+- The only Git command permitted is `git clone`, used to create the isolated
+  implementation clone. Do not run any other Git command or use Git
+  integrations for status, history, diff, staging, commits, branches, remotes,
+  worktrees, patch application, or cleanup.
+- Never modify implementation files in the primary repository. Do not commit,
+  push, merge, or apply changes back to it.
+- Preserve secrets. Never copy `.env` or credentials into the clone, print
+  secret values, or include them in artifacts.
+- Base conclusions on inspected code and reproducible checks. Distinguish
+  evidence from assumptions and proposals; do not claim unmeasured improvement.
 
-- **Cognitive evolution:** improve reasoning, planning, decomposition,
-  reflection, or decision-making.
-- **Capability evolution:** add or improve tools, skills, agents, integrations,
-  or workflows.
-- **Architectural evolution:** change orchestration, state, memory, execution,
-  or the agent lifecycle.
-- **Performance evolution:** measure failures, latency, resource use, tool
-  effectiveness, or execution quality, then improve the measured bottleneck.
+## Run directory and naming
 
-## Required workflow
+Create one unique run directory for each evolution:
 
-### 1. Define and measure the objective
+`.atmos/evolutions/YYYYMMDD-HHMMSS-<short-kebab-case-slug>/`
 
-- Restate the requested behavior and identify the evolution type or types.
-- Write concrete success criteria and one or more measurable baseline checks.
-  For example: a failing scenario, bounded latency, lower resource use, or a
-  test that currently fails.
-- Ask focused clarification only when the objective or acceptance criteria are
-  ambiguous. Do not invent missing requirements.
-- Create a run directory under `.atmos/playground/evolution/` in the primary
-  repository.
-- If `.atmos/playground/evolution/` already belongs to another purpose, create a
-  unique sibling such as `.atmos/playground/evolution-2/`.
-- Write `objective.md` with:
-  - the selected evolution types;
-  - the requested and expected behavior;
-  - in-scope and out-of-scope behavior;
-  - baseline measurements or reproducible failure;
-  - concrete acceptance criteria.
+Use local time and a short slug describing the objective. If the path already
+exists, append `-2`, `-3`, and so on; never reuse an existing run directory.
+All workflow files and subdirectories belong inside this directory.
 
-### 2. Create an isolated implementation clone
+## Workflow
 
-- Run the evolution in a sibling directory named `atmos_evolution`, not inside
-  the primary repository. Reuse an existing clean clone only when it is
-  explicitly intended for this evolution and is at the correct commit.
-- From the parent of the primary repository, clone the repository as
-  `atmos_evolution`:
+### 1. Define the objective and baseline
 
-  ```bash
-  git clone https://github.com/tuhindutta/atmos.git atmos_evolution
-  ```
+Create `objective.md` in the run directory with:
 
-- Preserve repository and user changes; do not use destructive Git operations.
-- Copy `.env` from the primary repository into the clone only if the evolution
-  requires local credentials or configuration. Never print or commit secret
-  values.
-- Record the clone path and starting commit in `objective.md` or
-  `current_status.md`.
+- the request, evolution type(s), and in-scope/out-of-scope behavior;
+- measurable acceptance criteria and how each will be verified;
+- baseline evidence, or why a baseline cannot be established;
+- the source repository path and exact `git clone` command planned.
 
-### 3. Assess the current implementation
+Prefer observable pass/fail scenarios and specific checks. For performance
+work, record the measurement method and baseline result. Ask a focused
+clarifying question only when scope, expected behavior, or a material design
+choice cannot be resolved from the request and repository.
 
-Inspect the clone in enough depth to reach evidence-backed conclusions. Search
-for and read components related to the objective rather than claiming to read
-every file.
+Inspect the primary repository read-only to understand relevant code, tests,
+configuration, and available validation commands. Do not use Git commands to
+inspect repository metadata or state. A local `git clone` omits uncommitted
+changes; if the request depends on changes that may not be in the clone, ask
+the user how to proceed rather than trying to inspect Git state.
 
-Write `current_status.md` in the run directory. It must distinguish findings
-from proposals and cover:
+Run the smallest relevant baseline check and record the exact command and
+outcome in `current_status.md`. Do not attribute a pre-existing failure to the
+requested evolution.
 
-- components that currently govern or constrain the requested behavior;
-- concrete evidence for the current behavior;
-- required changes and the rationale for each;
-- components to remove, if any, and the behavior that replaces them;
-- new components, if any, and how they satisfy the objective;
-- dependencies, compatibility constraints, migration concerns, and risks;
-- baseline test commands and their results.
+### 2. Assess and plan
 
-Do not remove code solely to simplify it. Preserve behavior that is not
-explicitly superseded.
+Inspect only code and configuration relevant to the objective. In
+`current_status.md`, separate:
 
-### 4. Produce an executable implementation plan
+- **Evidence:** current behavior, governing components, relevant tests, and
+  baseline results;
+- **Changes needed:** proposed component-level changes and rationale;
+- **Constraints:** dependencies, compatibility, migration, and material risks.
 
-Write `plan.md` in the run directory. The plan must be specific enough for
-another agent to implement without guessing.
+Create `plan.md` containing, in order:
 
-Include, in this order:
+1. prerequisites and dependency/version changes, or `None`;
+2. files/components to change and expected behavior;
+3. ordered implementation steps;
+4. targeted tests and broader checks with explicit pass criteria;
+5. compatibility/rollback notes, stop conditions, and out-of-scope files.
 
-1. **Prerequisites and dependencies**
-   - available dependencies and versions;
-   - missing dependencies and the exact package or configuration needed;
-   - dependency conflicts and the chosen resolution;
-   - commands or setup required before implementation.
-2. **Proposed changes**
-   - exact files or components to change;
-   - expected behavior for each change;
-   - code or pseudo-code where it clarifies control flow;
-   - migration, compatibility, and rollback considerations.
-3. **Validation**
-   - targeted tests, commands, and acceptance thresholds;
-   - broader checks to run after targeted checks pass;
-   - data or secrets that verification must not require.
-4. **Handoff**
-   - an ordered implementation sequence;
-   - stop conditions for blocked or ambiguous work;
-   - files that the implementation agent must not change unless required.
+Keep the plan executable and limited to the requested outcome. Present
+`objective.md` and `plan.md` to the user. Wait for explicit approval before
+cloning or modifying implementation files. If scope materially changes, update
+the artifacts and obtain approval again.
 
-- **User validation gate:** present `objective.md` and `plan.md` to the user
-  before implementation. Do not create the clone, modify any repository files,
-  or start implementation work until the user explicitly approves the plan.
-  If the user changes the objective or scope, update the plan and return it for
-  another explicit approval.
+### 3. Clone the implementation
 
-### 5. Implement in the clone
+After approval, create the clone at
+`<run-directory>/implementation/`. Clone the primary repository being evolved;
+do not assume an upstream URL or default branch. The only permitted Git
+operation is this clone command:
 
-- Perform this step only after the user has explicitly validated the plan.
-- Hand the plan and relevant run-directory notes to a subagent for
-  implementation.
-- Require the implementation to stay within the clone and preserve the
-  repository's existing conventions.
-- Do not commit `.env`, credentials, generated secrets, or unrelated changes.
-- Prefer existing helpers, tests, and project commands. Add focused tests only
-  for behavior introduced or corrected by the evolution.
+```bash
+git clone --no-hardlinks <primary-repository-path> <run-directory>/implementation
+```
 
-### 6. Review and iterate
+Record the source path, exact command, and clone outcome in
+`current_status.md`. Do not inspect or manipulate the clone with any other Git
+command. If cloning fails or the source cannot be cloned, report the exact
+blocker and stop; do not try alternate Git operations.
 
-Review the implementation first with a subagent and then yourself.
+Before implementation, create a filesystem baseline snapshot at
+`<run-directory>/baseline/` from the clone, excluding `.git`, `.env`, and
+`.env.*`. Keep the snapshot outside the `implementation/` directory. Do not
+copy credentials or local-only configuration.
 
-- Inspect the diff, tests, and resulting behavior against `objective.md`.
-- Search for regressions, missing edge cases, compatibility breaks, and
-  unintended scope.
-- If fixes are required, pass precise findings back to an implementation or
-  review subagent.
-- Allow at most four review-fix iterations. Stop earlier if the objective,
-  design, or evidence indicates a fundamental change is required.
-- Each iteration must update `plan.md` or the run notes when decisions or scope
-  change.
+### 4. Implement
 
-After implementation and review, examine the clone directly:
+Implement only the approved plan in `implementation/`. For a small,
+well-bounded change, work directly; delegate only substantial work that can be
+given a self-contained objective. Follow repository conventions and add
+focused tests for behavior changed by the evolution.
 
-- verify that files, tests, and behavior match the acceptance criteria;
-- make final touch-ups yourself only when the change is clear and low-risk;
-- report unresolved risks or contradictions rather than claiming they are fixed.
+Do not broaden scope to fix unrelated issues. If evidence requires a material
+plan change, stop, update the plan, and get approval before proceeding.
 
-### 7. Verify and launch safely
+### 5. Review and verify
 
-- Run the smallest relevant test suite covering the change.
-- Run broader project checks when the targeted checks pass and repository
-  conventions require them.
-- Inspect the final diff and ensure no secrets or environment-specific files
-  are included.
-- Reproduce at least one baseline failure and confirm it is resolved, or
-  report the exact remaining discrepancy.
-- Choose an available local port only if the evolution requires a network
-  listening process. Bind to `127.0.0.1` by default and do not expose it on
-  all interfaces without explicit authorization.
-- Start the modified agent with the repository's established command.
-- If it cannot be started safely without missing credentials or external
-  services, state the blocker and provide the exact command and configuration
-  needed for startup.
+Review changes by comparing the filesystem baseline snapshot with
+`implementation/`; do not use Git diff or other Git operations. Inspect added,
+modified, and removed files, including untracked files. Check for regressions,
+unintended scope, compatibility issues, secrets, and environment-specific
+files.
+
+Run targeted checks first, then broader project checks when targeted checks
+pass and repository conventions warrant them. Record a pass/fail result and
+supporting command or evidence for every acceptance criterion. If a check
+fails, diagnose and fix only evolution-related causes; allow at most three
+review/fix rounds. Stop sooner for a fundamental design issue, missing
+credentials/service, or unresolved ambiguity, and report it plainly.
+
+Start a local process only when required to verify an acceptance criterion.
+Use the repository's established command, bind to `127.0.0.1` by default, do
+not expose services externally without explicit authorization, and stop
+verification processes when checks are complete.
+
+### 6. Deliver the result
+
+Create these artifacts inside the run directory:
+
+- `result.diff`: recursive unified filesystem diff between `baseline/` and
+  `implementation/`, excluding `.git`, `.env`, and `.env.*`;
+- `result.md`: outcome, implementation path, changed-file list, acceptance
+  criteria and results, exact checks run, unresolved risks/blockers, and the
+  path to `result.diff`.
+
+Use filesystem comparison tools, not Git, to generate the changed-file list
+and diff. A text diff may identify binary-file changes without containing
+their contents; the complete implementation clone is the source of truth for
+those files. Do not claim that `result.diff` is directly applicable as a Git
+patch.
+
+If no code change is appropriate, explain why in `result.md` and do not create
+a success-shaped empty diff. Finish with a concise handoff naming the run
+directory, outcome, verification status, and any blocker. Do not claim
+completion for failed or skipped acceptance criteria.
