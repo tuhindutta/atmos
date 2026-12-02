@@ -10,6 +10,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 
 from agents.atmos_resource_tools import create_atmos_resource_tools
+from agents.prompt_loader import load_master_agent_prompt
 from shell.persistent_shell_manager_tools import (
     create_persistent_shell_manager_tools,
 )
@@ -49,8 +50,7 @@ def create_master_agent(
         )
     resource_tools = create_atmos_resource_tools(ATMOS_DIRECTORY)
 
-    with open("prompts/master_agent_prompt.md", "r") as f:
-        system_prompt = f.read()
+    system_prompt = load_master_agent_prompt()
 
     return create_agent(
         model=model,

@@ -10,12 +10,13 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool, tool
 
 from agents.atmos_resource_tools import create_atmos_resource_tools
+from agents.prompt_loader import append_execution_protocol
 from shell.persistent_shell_manager_tools import (
     create_persistent_shell_manager_tools,
 )
 
 
-# ATMOS_DIRECTORY = Path(__file__).resolve().parent / ".atmos"
+ATMOS_DIRECTORY = Path(__file__).resolve().parent.parent / ".atmos"
 
 
 def sub_agent(model: str | BaseChatModel) -> BaseTool:
@@ -47,13 +48,13 @@ def sub_agent(model: str | BaseChatModel) -> BaseTool:
             path=path,
             startup_timeout=startup_timeout,
         )
-        # resource_tools = create_atmos_resource_tools(ATMOS_DIRECTORY)
+        resource_tools = create_atmos_resource_tools(ATMOS_DIRECTORY)
 
         agent = create_agent(
             model=model,
-            tools=[*shell_tools],
+            tools=[*shell_tools, *resource_tools],
             name="Atmos",
-            system_prompt=system_prompt,
+            system_prompt=append_execution_protocol(system_prompt),
         )
 
         try:
