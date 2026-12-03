@@ -14,8 +14,8 @@ quality, latency, or resource use).
 ## Non-negotiable rules
 
 - Put every artifact for an evolution—including the implementation clone,
-  notes, baseline snapshot, test results, and diff—inside its run directory
-  under `.atmos/evolutions/`.
+  architecture note, other notes, baseline snapshot, test results, and diff—
+  inside its run directory under `.atmos/evolutions/`.
 - The only Git command permitted is `git clone`, used to create the isolated
   implementation clone. Do not run any other Git command or use Git
   integrations for status, history, diff, staging, commits, branches, remotes,
@@ -65,7 +65,37 @@ requested evolution.
 
 ### 2. Assess and plan
 
-Inspect only code and configuration relevant to the objective. In
+Before proposing changes, study the current system architecture and design in
+detail by inspecting the primary repository read-only. Do not limit this study
+to files directly implicated by the objective. Create `architecture.md` in the
+run directory as a durable reference for future agents. Document the observed
+design, with paths and symbols/configuration references as evidence, covering:
+
+- repository structure, major subsystems, and each subsystem's responsibility;
+- application entry points, startup/initialization, and shutdown/lifecycle;
+- component boundaries, dependency direction, and important internal/external
+  interfaces, APIs, events, and schemas;
+- key request, data, and control flows across components, including sequence
+  and ownership where relevant;
+- orchestration, agent/task lifecycle, and how skills, tools, and integrations
+  are discovered, invoked, and composed;
+- state, memory, persistence, storage, and data/configuration flow;
+- configuration sources, defaults, environment variables, and feature gates,
+  without recording secret values;
+- error handling, retries, timeouts, concurrency, and resource management;
+- security and trust boundaries, permissions, and handling of sensitive data;
+- tests, fixtures, build/lint/type-check commands, and validation strategy;
+- deployment/runtime assumptions, external dependencies/services, and
+  compatibility or migration constraints;
+- architecture decisions or conventions evident in the code, plus gaps,
+  uncertainties, and assumptions that a future agent should verify.
+
+Base the note on code and configuration rather than inference alone. Clearly
+label evidence versus assumptions, avoid copying credentials or secret values,
+and keep the note useful as a system-wide orientation even when the evolution
+has a narrow scope.
+
+Inspect code and configuration relevant to the objective as well. In
 `current_status.md`, separate:
 
 - **Evidence:** current behavior, governing components, relevant tests, and
@@ -81,10 +111,9 @@ Create `plan.md` containing, in order:
 4. targeted tests and broader checks with explicit pass criteria;
 5. compatibility/rollback notes, stop conditions, and out-of-scope files.
 
-Keep the plan executable and limited to the requested outcome. Present
-`objective.md` and `plan.md` to the user. Wait for explicit approval before
-cloning or modifying implementation files. If scope materially changes, update
-the artifacts and obtain approval again.
+Keep the plan executable and limited to the requested outcome. Present `architecture.md`, `objective.md`, and `plan.md` to the user. Wait for
+explicit approval before cloning or modifying implementation files. If scope
+materially changes, update the artifacts and obtain approval again.
 
 ### 3. Clone the implementation
 
@@ -141,6 +170,8 @@ verification processes when checks are complete.
 
 Create these artifacts inside the run directory:
 
+- `architecture.md`: evidence-based reference describing the current system
+  architecture and design, created during assessment;
 - `result.diff`: recursive unified filesystem diff between `baseline/` and
   `implementation/`, excluding `.git`, `.env`, and `.env.*`;
 - `result.md`: outcome, implementation path, changed-file list, acceptance

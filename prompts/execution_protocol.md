@@ -19,12 +19,24 @@ command sandbox.
   Check its state: use `poll_command` to wait for more output, or
   `send_command_input` when input is needed. A command may be reported as idle
   while it is still running or waiting silently.
+- Before running a command, consider whether it may take longer than the
+  `run_command` quiet period (for example, builds, tests, and dependency
+  installation). For long-running commands, use `poll_command` to follow the
+  existing command to completion instead of issuing another `run_command`;
+  use `send_command_input` only when the command needs input.
+- If a running process or external condition needs time before it is worth
+  checking again, you may use `sleep <seconds>` for a deliberate, bounded
+  wait, then resume polling or checking. Do not start `sleep` as a separate
+  command while another shell command is active; use `poll_command` to wait
+  for that command.
 - If `run_command` returns an active-command conflict (HTTP 409), do not retry
   the command immediately. If the active command is still relevant, poll it or
   provide input. If it is stale, stuck, or no longer needed, call
   `reset_shell`, then retry the intended command. Reset terminates the active
   command and clears shell state, including its working directory and
-  environment changes.
+  environment changes. If resetting does not resolve the problem, call
+  `stop_persistent_terminal()` and then `start_persistent_terminal()` before
+  retrying.
 - As soon as no more shell work is needed, call `stop_persistent_terminal`.
   Always stop it before responding or exiting, including after a task error
   when the shell is running. Do not leave the service running for possible
