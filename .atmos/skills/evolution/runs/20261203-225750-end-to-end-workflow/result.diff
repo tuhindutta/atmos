@@ -1,0 +1,333 @@
+--- baseline/.atmos/skills/evolution/SKILL.md
++++ final/.atmos/skills/evolution/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: evolution
+-description: Evolve Atmos through a measurable, isolated workflow with all run artifacts in a consistently named directory.
++description: Evolve Atmos through a scoped, evidence-based workflow that plans, implements, verifies, and reports changes end to end.
+ ---
+ 
+ # Atmos evolution
+@@ -13,178 +13,176 @@
+ 
+ ## Non-negotiable rules
+ 
+-- Put every artifact for an evolution—including the implementation clone,
+-  architecture note, other notes, baseline snapshot, test results, and diff—
+-  inside its run directory under `.atmos/evolutions/`.
+-- The only Git command permitted is `git clone`, used to create the isolated
+-  implementation clone. Do not run any other Git command or use Git
+-  integrations for status, history, diff, staging, commits, branches, remotes,
+-  worktrees, patch application, or cleanup.
+-- Never modify implementation files in the primary repository. Do not commit,
+-  push, merge, or apply changes back to it.
+-- Preserve secrets. Never copy `.env` or credentials into the clone, print
+-  secret values, or include them in artifacts.
+-- Base conclusions on inspected code and reproducible checks. Distinguish
+-  evidence from assumptions and proposals; do not claim unmeasured improvement.
++- Put every artifact created during an evolution run—including plans, notes,
++  state, logs, snapshots, backups, test output, and diffs—inside that run's
++  directory under `.atmos/skills/evolution/runs/`. Do not write run artifacts
++  to `.atmos/evolutions/`, a system temp directory, or another project path.
++- Make implementation changes in the actual project files and locations that
++  own the behavior. The run directory is for workflow artifacts, not a staging
++  clone or a substitute implementation tree.
++- Inspect `git status --short --branch` before editing. Preserve unrelated
++  user changes; do not overwrite, revert, stage, commit, or include them in
++  this evolution. If an existing change overlaps a target file, inspect it and
++  preserve it in the edit, or ask how to proceed if safe separation is unclear.
++- Preserve secrets. Do not print, copy, or record values from `.env`, `.env.*`,
++  credentials, private keys, tokens, or other secret-bearing files. Keep test
++  output and logs in the run directory and redact secrets before recording.
++- Keep changes limited to the user's objective. Do not claim an improvement
++  without evidence, and report assumptions, skipped checks, and failures
++  plainly.
++- Do not commit, push, merge, publish, or make external service changes unless
++  the user explicitly requests that action.
+ 
+-## Run directory and naming
++## Run directory and artifacts
+ 
+-Create one unique run directory for each evolution:
++Create a unique run directory for each evolution:
+ 
+-`.atmos/evolutions/YYYYMMDD-HHMMSS-<short-kebab-case-slug>/`
++`.atmos/skills/evolution/runs/YYYYMMDD-HHMMSS-<short-kebab-case-slug>/`
+ 
+-Use local time and a short slug describing the objective. If the path already
+-exists, append `-2`, `-3`, and so on; never reuse an existing run directory.
+-All workflow files and subdirectories belong inside this directory.
++Use local time. If the name already exists, append `-2`, `-3`, and so on;
++never reuse an existing run directory. Keep all artifacts for the run beneath
++it. At minimum create:
++
++- `objective.md`: request, evolution type(s), scope, measurable acceptance
++  criteria, verification method, and relevant constraints;
++- `architecture.md`: evidence-based orientation to the scaffold/harness and
++  components relevant to the request;
++- `current_status.md`: initial worktree state, baseline evidence, progress,
++  exact checks and outcomes, and any blockers;
++- `plan.md`: prerequisites, files/components, ordered implementation steps,
++  validation, rollback, stop conditions, and out-of-scope areas;
++- `baseline/`: copies of only the in-scope files that may be changed, captured
++  before editing. Record newly created paths as absent in the baseline. Never
++  copy secrets, dependencies, generated runtime data, or the entire repository;
++- `result.md`: final outcome, changed-file list, acceptance results, checks,
++  unresolved risks, and recovery status;
++- `result.diff`: a reviewable diff of this run's changes, excluding unrelated
++  user changes and secrets. Include added and removed files; describe binary
++  changes without copying sensitive contents.
++
++Put command output needed for diagnosis in files beneath the run directory,
++not in other temporary locations. Keep artifacts concise and redact sensitive
++values. Existing artifacts in other locations are not part of a new run and
++must not be moved or rewritten as a side effect.
+ 
+ ## Workflow
+ 
+-### 1. Define the objective and baseline
++### 1. Inspect the worktree and define the objective
+ 
+-Create `objective.md` in the run directory with:
++Start with `git status --short --branch` and inspect relevant repository
++instructions (`AGENTS.md` and applicable skill or contributor guidance). Treat
++the status output and existing diffs as a safety boundary: identify changes
++that predate this run and do not attribute them to this work. If repository
++metadata is unavailable, state that limitation and use read-only inspection;
++never reset or clean files to obtain a baseline.
+ 
+-- the request, evolution type(s), and in-scope/out-of-scope behavior;
+-- measurable acceptance criteria and how each will be verified;
+-- baseline evidence, or why a baseline cannot be established;
+-- the source repository path and exact `git clone` command planned.
++Create the run directory and `objective.md`. Define observable pass/fail
++acceptance criteria. Ask a focused question only when a required behavior,
++scope boundary, or material design choice cannot be inferred safely. Continue
++independent inspection while waiting when possible. The user's clear request
++authorizes implementation within that scope; do not impose a separate plan
++approval step. Seek approval before actions that are destructive, externally
++visible, security-sensitive, or materially outside that authorization.
+ 
+-Prefer observable pass/fail scenarios and specific checks. For performance
+-work, record the measurement method and baseline result. Ask a focused
+-clarifying question only when scope, expected behavior, or a material design
+-choice cannot be resolved from the request and repository.
++### 2. Inspect the scaffold, harness, and baseline
+ 
+-Inspect the primary repository read-only to understand relevant code, tests,
+-configuration, and available validation commands. Do not use Git commands to
+-inspect repository metadata or state. A local `git clone` omits uncommitted
+-changes; if the request depends on changes that may not be in the clone, ask
+-the user how to proceed rather than trying to inspect Git state.
++Study the system broadly enough to understand where the requested behavior
++belongs, then trace the relevant behavior through its actual components. Inspect
++the repository structure, entry points, initialization and shutdown, agent or
++task lifecycle, skill/tool/config discovery and invocation, state and data
++flows, interfaces, error handling, trust boundaries, dependencies, and
++compatibility constraints as relevant. Find the existing tests, fixtures,
++linters, type checks, build commands, and runtime assumptions; use project
++documentation and configuration as evidence. Do not assume a framework, test
++command, or architecture that has not been observed.
+ 
+-Run the smallest relevant baseline check and record the exact command and
+-outcome in `current_status.md`. Do not attribute a pre-existing failure to the
+-requested evolution.
++Create `architecture.md` as a useful, evidence-based reference for the
++components and harness relevant to this objective. Mark assumptions and
++unknowns. In `current_status.md`, separate:
+ 
+-### 2. Assess and plan
++- **Evidence:** existing behavior, governing files/symbols, relevant tests,
++  initial Git state, and baseline check results;
++- **Changes needed:** component-level changes and their rationale;
++- **Constraints:** compatibility, dependencies, migration, permissions, and
++  material risks.
+ 
+-Before proposing changes, study the current system architecture and design in
+-detail by inspecting the primary repository read-only. Do not limit this study
+-to files directly implicated by the objective. Create `architecture.md` in the
+-run directory as a durable reference for future agents. Document the observed
+-design, with paths and symbols/configuration references as evidence, covering:
++Run the smallest useful baseline check when feasible and record its exact
++command and outcome. Do not attribute pre-existing failures to this work.
++Before editing, copy each in-scope file to `baseline/` while preserving its
++relative path and record its initial status. For each intended new file, record
++that it was absent. Exclude secrets, local credentials, caches, databases,
++virtual environments, and generated/runtime data.
+ 
+-- repository structure, major subsystems, and each subsystem's responsibility;
+-- application entry points, startup/initialization, and shutdown/lifecycle;
+-- component boundaries, dependency direction, and important internal/external
+-  interfaces, APIs, events, and schemas;
+-- key request, data, and control flows across components, including sequence
+-  and ownership where relevant;
+-- orchestration, agent/task lifecycle, and how skills, tools, and integrations
+-  are discovered, invoked, and composed;
+-- state, memory, persistence, storage, and data/configuration flow;
+-- configuration sources, defaults, environment variables, and feature gates,
+-  without recording secret values;
+-- error handling, retries, timeouts, concurrency, and resource management;
+-- security and trust boundaries, permissions, and handling of sensitive data;
+-- tests, fixtures, build/lint/type-check commands, and validation strategy;
+-- deployment/runtime assumptions, external dependencies/services, and
+-  compatibility or migration constraints;
+-- architecture decisions or conventions evident in the code, plus gaps,
+-  uncertainties, and assumptions that a future agent should verify.
++### 3. Plan a bounded implementation
+ 
+-Base the note on code and configuration rather than inference alone. Clearly
+-label evidence versus assumptions, avoid copying credentials or secret values,
+-and keep the note useful as a system-wide orientation even when the evolution
+-has a narrow scope.
+-
+-Inspect code and configuration relevant to the objective as well. In
+-`current_status.md`, separate:
+-
+-- **Evidence:** current behavior, governing components, relevant tests, and
+-  baseline results;
+-- **Changes needed:** proposed component-level changes and rationale;
+-- **Constraints:** dependencies, compatibility, migration, and material risks.
+-
+-Create `plan.md` containing, in order:
++Create `plan.md` with, in order:
+ 
+ 1. prerequisites and dependency/version changes, or `None`;
+-2. files/components to change and expected behavior;
+-3. ordered implementation steps;
+-4. targeted tests and broader checks with explicit pass criteria;
+-5. compatibility/rollback notes, stop conditions, and out-of-scope files.
++2. target files/components and the expected behavior;
++3. ordered implementation steps, including scaffold/harness integration where
++   needed;
++4. focused tests and broader checks with explicit pass criteria;
++5. compatibility and rollback notes, stop conditions, and out-of-scope files.
+ 
+-Keep the plan executable and limited to the requested outcome. Present `architecture.md`, `objective.md`, and `plan.md` to the user. Wait for
+-explicit approval before cloning or modifying implementation files. If scope
+-materially changes, update the artifacts and obtain approval again.
++Keep the plan tied to the user's outcome. Update it and `objective.md` if new
++evidence materially changes scope. Pause for user input only when the changed
++scope cannot safely be inferred or requires additional authorization.
+ 
+-### 3. Clone the implementation
++### 4. Implement in the intended project locations
+ 
+-After approval, create the clone at
+-`<run-directory>/implementation/`. Clone the primary repository being evolved;
+-do not assume an upstream URL or default branch. The only permitted Git
+-operation is this clone command:
++Modify the real target files in the repository, following local conventions.
++This may include agents, skills, tools, prompts, integrations, configuration,
++tests, documentation, or application code when they are relevant to the
++approved objective. Update callers, schemas, registries, and documentation
++needed to make the behavior work end to end. Do not create a parallel scaffold
++or leave the implementation only in a clone, patch, or plan.
+ 
+-```bash
+-git clone --no-hardlinks <primary-repository-path> <run-directory>/implementation
+-```
++Prefer small, reviewable changes. Add or update focused tests for changed
++behavior when the project has a suitable test harness. Do not make unrelated
++cleanup changes. If implementation exposes a material design or scope change,
++pause that dependent work, record the evidence, and get the needed user input
++before continuing.
+ 
+-Record the source path, exact command, and clone outcome in
+-`current_status.md`. Do not inspect or manipulate the clone with any other Git
+-command. If cloning fails or the source cannot be cloned, report the exact
+-blocker and stop; do not try alternate Git operations.
++### 5. Review, verify, and recover safely
+ 
+-Before implementation, create a filesystem baseline snapshot at
+-`<run-directory>/baseline/` from the clone, excluding `.git`, `.env`, and
+-`.env.*`. Keep the snapshot outside the `implementation/` directory. Do not
+-copy credentials or local-only configuration.
++Review the complete change against the pre-run status and `baseline/`. Check
++tracked and untracked files, unintended scope, integration points, regressions,
++compatibility, secrets, and generated/environment-specific files. Use Git
++status and scoped diffs when available, while excluding pre-existing changes
++from the run's report and `result.diff`.
+ 
+-### 4. Implement
++Run focused checks first, then broader repository checks when relevant and
++feasible. Use the repository's established environment and commands; do not
++install packages, contact external services, or expose network listeners unless
++the request and project setup authorize it. Keep outputs in the run directory.
++For each acceptance criterion, record `PASS`, `FAIL`, or `NOT RUN`, plus the
++supporting command or evidence. Never describe a skipped check as passing.
+ 
+-Implement only the approved plan in `implementation/`. For a small,
+-well-bounded change, work directly; delegate only substantial work that can be
+-given a self-contained objective. Follow repository conventions and add
+-focused tests for behavior changed by the evolution.
++If a check fails, diagnose whether this run caused the failure. Fix only
++evolution-related causes and repeat the relevant checks, for at most three
++review/fix rounds. Stop sooner for an unsafe design, missing required
++credentials/service, unresolved ambiguity, or risk of damaging unrelated work.
++If the requested outcome cannot be completed or verified, preserve the
++diagnostic record and roll back this run's changes when they are not useful or
++safe to leave in place. Restore only files changed by this run and only when
++their current contents still match the run's last known version; if a concurrent
++edit is detected, do not overwrite it—preserve the file and report the conflict.
++Never roll back pre-existing user changes. Record every recovery action and
++remaining partial change in `current_status.md` and `result.md`.
+ 
+-Do not broaden scope to fix unrelated issues. If evidence requires a material
+-plan change, stop, update the plan, and get approval before proceeding.
++### 6. Deliver a truthful handoff
+ 
+-### 5. Review and verify
++Create `result.diff` from the run's baseline and final files (or a carefully
++scoped Git diff plus filesystem comparisons for added/removed files). Do not
++include unrelated changes, secrets, or the run directory's own workflow files
++as implementation changes. Do not claim the diff is directly applicable as a
++patch unless that has been verified. If no implementation change is
++appropriate, explain why in `result.md`; do not create a success-shaped empty
++diff.
+ 
+-Review changes by comparing the filesystem baseline snapshot with
+-`implementation/`; do not use Git diff or other Git operations. Inspect added,
+-modified, and removed files, including untracked files. Check for regressions,
+-unintended scope, compatibility issues, secrets, and environment-specific
+-files.
+-
+-Run targeted checks first, then broader project checks when targeted checks
+-pass and repository conventions warrant them. Record a pass/fail result and
+-supporting command or evidence for every acceptance criterion. If a check
+-fails, diagnose and fix only evolution-related causes; allow at most three
+-review/fix rounds. Stop sooner for a fundamental design issue, missing
+-credentials/service, or unresolved ambiguity, and report it plainly.
+-
+-Start a local process only when required to verify an acceptance criterion.
+-Use the repository's established command, bind to `127.0.0.1` by default, do
+-not expose services externally without explicit authorization, and stop
+-verification processes when checks are complete.
+-
+-### 6. Deliver the result
+-
+-Create these artifacts inside the run directory:
+-
+-- `architecture.md`: evidence-based reference describing the current system
+-  architecture and design, created during assessment;
+-- `result.diff`: recursive unified filesystem diff between `baseline/` and
+-  `implementation/`, excluding `.git`, `.env`, and `.env.*`;
+-- `result.md`: outcome, implementation path, changed-file list, acceptance
+-  criteria and results, exact checks run, unresolved risks/blockers, and the
+-  path to `result.diff`.
+-
+-Use filesystem comparison tools, not Git, to generate the changed-file list
+-and diff. A text diff may identify binary-file changes without containing
+-their contents; the complete implementation clone is the source of truth for
+-those files. Do not claim that `result.diff` is directly applicable as a Git
+-patch.
+-
+-If no code change is appropriate, explain why in `result.md` and do not create
+-a success-shaped empty diff. Finish with a concise handoff naming the run
+-directory, outcome, verification status, and any blocker. Do not claim
+-completion for failed or skipped acceptance criteria.
++In `result.md`, state the outcome, implementation paths, changed-file list,
++acceptance criteria and results, exact checks, failures or skipped work,
++unresolved risks, and rollback status. Finish with a concise handoff naming the
++run directory, what changed, verification status, and any blocker. Completion
++requires the requested implementation and all required acceptance criteria;
++otherwise report the work as incomplete.
