@@ -1,14 +1,23 @@
-"""Loopback-only FastAPI interface for a persistent interactive shell."""
+"""Loopback-only FastAPI interface for one persistent interactive shell."""
+
+from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from threading import Lock
+from threading import RLock
 from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from shell.persistent_shell import CommandResult, PersistentShell, ShellSessionClosed
+from shell.persistent_shell import (
+    CommandResult,
+    PersistentShell,
+    ShellSessionClosed,
+)
+
+API_PORT = __PORT__
+INSTANCE_ID = "__INSTANCE_ID__"
 
 
 class RunRequest(BaseModel):
@@ -60,9 +69,9 @@ class ResetResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Create the shell on startup and terminate it during application shutdown."""
+    """Create and close the shell with the API process lifecycle."""
+    app.state.shell_lock = RLock()
     app.state.shell = PersistentShell()
-    app.state.shell_lock = Lock()
     try:
         yield
     finally:
@@ -73,12 +82,27 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Persistent Shell API",
     description=(
-        "Local HTTP API for one persistent interactive Bash session. "
-        "The default startup binds to 127.0.0.1; do not expose this API "
-        "to untrusted networks because it executes shell commands."
+        "Loopback-only API for one interactive Bash session. It executes shell "
+        "commands and must not be exposed to untrusted networks."
     ),
     lifespan=lifespan,
 )
+
+
+def _ensure_shell(request: Request, *, recover: bool = True) -> PersistentShell:
+    """Ensure routes use a live shell; rebuild a shell whose child died."""
+    shell = request.app.state.shell
+    if shell.is_alive():
+        return shell
+    if not recover:
+        raise ShellSessionClosed("The shell session is not ready")
+    try:
+        shell.close()
+        shell = PersistentShell()
+    except (OSError, RuntimeError) as exc:
+        raise ShellSessionClosed(f"Could not recover the shell session: {exc}") from exc
+    request.app.state.shell = shell
+    return shell
 
 
 @app.exception_handler(ValueError)
@@ -105,16 +129,18 @@ def _response(result: CommandResult) -> CommandResponse:
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    """Report that the API process is responsive."""
-    return {"status": "ok"}
+def health(request: Request) -> dict[str, str]:
+    """Report API and shell readiness plus an owner identity for startup checks."""
+    with request.app.state.shell_lock:
+        _ensure_shell(request)
+        return {"status": "ok", "instance_id": INSTANCE_ID}
 
 
 @app.post("/run", response_model=CommandResponse)
 def run(payload: RunRequest, request: Request) -> CommandResponse:
     """Start a command and collect output through completion or a quiet period."""
     with request.app.state.shell_lock:
-        result = request.app.state.shell.run(payload.command, payload.timeout)
+        result = _ensure_shell(request).run(payload.command, payload.timeout)
     return _response(result)
 
 
@@ -122,7 +148,7 @@ def run(payload: RunRequest, request: Request) -> CommandResponse:
 def send_input(payload: InputRequest, request: Request) -> CommandResponse:
     """Send text to the active command and collect any resulting output."""
     with request.app.state.shell_lock:
-        result = request.app.state.shell.send_input(
+        result = _ensure_shell(request).send_input(
             payload.text,
             newline=payload.newline,
             timeout=payload.timeout,
@@ -134,19 +160,20 @@ def send_input(payload: InputRequest, request: Request) -> CommandResponse:
 def poll(payload: PollRequest, request: Request) -> CommandResponse:
     """Collect more output from the active command without sending input."""
     with request.app.state.shell_lock:
-        result = request.app.state.shell.poll(payload.timeout)
+        result = _ensure_shell(request).poll(payload.timeout)
     return _response(result)
 
 
 @app.post("/reset", response_model=ResetResponse)
 def reset(request: Request) -> ResetResponse:
-    """Terminate the current shell and start a clean session."""
+    """Terminate the active command and start a clean shell session."""
     with request.app.state.shell_lock:
-        request.app.state.shell.reset()
+        shell = _ensure_shell(request)
+        shell.reset()
     return ResetResponse()
 
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=port_assignment)
+    uvicorn.run(app, host="127.0.0.1", port=API_PORT, log_level="warning")

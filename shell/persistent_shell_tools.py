@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable
 from typing import Any
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from langchain_core.tools import BaseTool, tool
@@ -17,20 +18,33 @@ def _post(
     payload: dict[str, Any],
     quiet_timeout: float,
 ) -> dict[str, Any]:
+    """POST one operation and normalize transport/API errors for tool callers."""
+    try:
+        timeout_value = float(quiet_timeout)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("timeout must be a finite non-negative number") from exc
+    if not math.isfinite(timeout_value) or timeout_value < 0:
+        raise ValueError("timeout must be a finite non-negative number")
+
     request = Request(
-        f"{base_url}/{endpoint}",
+        f"{base_url.rstrip('/')}/{endpoint.lstrip('/')}",
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
         method="POST",
     )
     try:
-        with urlopen(request, timeout=max(quiet_timeout + 5, 5)) as response:
+        with urlopen(request, timeout=max(timeout_value + 5.0, 5.0)) as response:
             result = json.load(response)
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         raise RuntimeError(
             f"Persistent shell API returned HTTP {exc.code}: {detail}"
         ) from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        raise RuntimeError(f"Could not connect to the persistent shell API: {reason}") from exc
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise RuntimeError("Persistent shell API returned invalid JSON") from exc
 
     if not isinstance(result, dict):
         raise RuntimeError("Persistent shell API returned an invalid response")
@@ -38,7 +52,8 @@ def _post(
 
 
 def create_shell_tools(base_url: str | Callable[[], str]) -> list[BaseTool]:
-    """Create shell tools bound to the given API base URL."""
+    """Create shell tools bound to a fixed or dynamically selected API URL."""
+
     def get_api_url() -> str:
         api_url = base_url if isinstance(base_url, str) else base_url()
         if not api_url:

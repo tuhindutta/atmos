@@ -1,4 +1,4 @@
-"""LangChain tools to start, use, and stop a persistent-shell API."""
+"""LangChain tools to start, use, and stop an owned persistent-shell API."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 import socket
 import time
 from dataclasses import dataclass
-from subprocess import Popen, TimeoutExpired
+from subprocess import Popen
 from threading import Lock
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -28,32 +28,43 @@ class _ActiveShell:
 
 
 def _is_port_available(port: int) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_socket:
+    """Check a loopback port just before launch (a small TOCTOU remains)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as candidate:
+        candidate.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            server_socket.bind(("127.0.0.1", port))
+            candidate.bind(("127.0.0.1", port))
         except OSError:
             return False
     return True
 
 
-def _is_healthy(base_url: str) -> bool:
+def _ephemeral_port() -> int:
+    """Ask the OS for a currently free candidate port."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as candidate:
+        candidate.bind(("127.0.0.1", 0))
+        return int(candidate.getsockname()[1])
+
+
+def _is_healthy(base_url: str, instance_id: str) -> bool:
+    """Require both shell readiness and this generated API's ownership token."""
     try:
         with urlopen(f"{base_url}/health", timeout=1) as response:
             body = json.load(response)
-    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError):
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
         return False
-    return isinstance(body, dict) and body.get("status") == "ok"
+    return (
+        isinstance(body, dict)
+        and body.get("status") == "ok"
+        and body.get("instance_id") == instance_id
+    )
 
 
-def _terminate_process(process: Popen[bytes]) -> None:
-    if process.poll() is not None:
-        return
-    process.terminate()
+def _cleanup(active: _ActiveShell) -> None:
+    """Stop the process owned by the Shell object and remove its script."""
     try:
-        process.wait(timeout=5)
-    except TimeoutExpired:
-        process.kill()
-        process.wait()
+        active.shell.stop()
+    finally:
+        active.shell.delete_shell_instance()
 
 
 def create_persistent_shell_manager_tools(
@@ -62,15 +73,19 @@ def create_persistent_shell_manager_tools(
     path: str = "./shell_api.py",
     startup_timeout: float = 10.0,
 ) -> list[BaseTool]:
-    """Create tools to manage and use a local persistent terminal.
+    """Create manager and shell tools for a loopback Bash API.
 
-    Starting tries the requested port and up to four successive ports. Shell
-    command tools use whichever endpoint successfully starts.
+    The manager attempts five ports. ``port=0`` asks the OS for a fresh
+    candidate before each attempt. A bind-to-launch race cannot be removed
+    without passing a prebound socket to uvicorn, so every startup is verified
+    against an instance id embedded in its unique generated script.
     """
     if startup_timeout <= 0:
         raise ValueError("startup_timeout must be positive")
-    if not 1 <= port <= 65535 - PORT_ATTEMPTS + 1:
-        raise ValueError(f"port must be between 1 and {65535 - PORT_ATTEMPTS + 1}")
+    if not 0 <= port <= 65535 - PORT_ATTEMPTS + 1:
+        raise ValueError(
+            f"port must be between 0 and {65535 - PORT_ATTEMPTS + 1}"
+        )
 
     active: _ActiveShell | None = None
     lock = Lock()
@@ -87,35 +102,44 @@ def create_persistent_shell_manager_tools(
 
     @tool
     def start_persistent_terminal() -> dict[str, Any]:
-        """Start the persistent terminal API, trying up to five consecutive ports."""
+        """Start or recover the local persistent terminal API."""
         nonlocal active
         with lock:
-            if active is not None and active.process.poll() is None:
-                base_url = f"http://127.0.0.1:{active.port}"
-                if _is_healthy(base_url):
+            if active is not None:
+                if (
+                    active.process.poll() is None
+                    and _is_healthy(
+                        f"http://127.0.0.1:{active.port}", active.shell.instance_id
+                    )
+                ):
                     return {
                         "status": "already_running",
-                        "base_url": base_url,
+                        "base_url": f"http://127.0.0.1:{active.port}",
                         "port": active.port,
-                        "shell_tools": [shell_tool.name for shell_tool in shell_tools],
+                        "shell_tools": [tool_item.name for tool_item in shell_tools],
                     }
-                _terminate_process(active.process)
-                active.shell.delete_shell_instance()
+                _cleanup(active)
                 active = None
 
             attempted_ports: list[int] = []
             failures: list[str] = []
-            for candidate_port in range(port, port + PORT_ATTEMPTS):
+            for _ in range(PORT_ATTEMPTS):
+                candidate_port = port if port else _ephemeral_port()
+                if candidate_port in attempted_ports:
+                    candidate_port = _ephemeral_port()
                 attempted_ports.append(candidate_port)
                 if not _is_port_available(candidate_port):
                     failures.append(f"{candidate_port} is occupied")
                     continue
 
                 shell = Shell(python_runtime, path, candidate_port)
+                process: Popen[bytes] | None = None
                 try:
                     shell.create_shell_instance()
                     process = shell.launch()
-                except OSError as exc:
+                except (OSError, RuntimeError) as exc:
+                    if process is not None:
+                        shell.stop()
                     shell.delete_shell_instance()
                     return {
                         "status": "error",
@@ -124,58 +148,54 @@ def create_persistent_shell_manager_tools(
                     }
 
                 deadline = time.monotonic() + startup_timeout
+                base_url = f"http://127.0.0.1:{candidate_port}"
                 while time.monotonic() < deadline:
                     exit_code = process.poll()
                     if exit_code is not None:
-                        shell.delete_shell_instance()
                         failures.append(
                             f"{candidate_port} exited during startup with code {exit_code}"
                         )
                         break
-                    base_url = f"http://127.0.0.1:{candidate_port}"
-                    if _is_healthy(base_url):
-                        active = _ActiveShell(
-                            shell=shell, process=process, port=candidate_port
-                        )
+                    if _is_healthy(base_url, shell.instance_id):
+                        active = _ActiveShell(shell, process, candidate_port)
                         return {
                             "status": "started",
                             "base_url": base_url,
                             "port": candidate_port,
-                            "shell_tools": [
-                                shell_tool.name for shell_tool in shell_tools
-                            ],
+                            "shell_tools": [tool_item.name for tool_item in shell_tools],
                             "attempted_ports": attempted_ports,
                         }
                     time.sleep(0.1)
                 else:
-                    _terminate_process(process)
-                    shell.delete_shell_instance()
                     failures.append(
-                        f"{candidate_port} did not become healthy within "
+                        f"{candidate_port} did not become ready within "
                         f"{startup_timeout:g} seconds"
                     )
+
+                _cleanup(_ActiveShell(shell, process, candidate_port))
 
             return {
                 "status": "error",
                 "message": (
-                    f"Could not start the persistent shell after {PORT_ATTEMPTS} "
-                    f"attempts on ports {port}-{port + PORT_ATTEMPTS - 1}: "
-                    + "; ".join(failures)
+                    f"Could not start the persistent shell after {len(attempted_ports)} "
+                    f"attempts: " + "; ".join(failures)
                 ),
                 "attempted_ports": attempted_ports,
             }
 
     @tool
     def stop_persistent_terminal() -> dict[str, Any]:
-        """Stop the managed API process and close its persistent shell."""
+        """Stop this manager's API process and remove its generated script."""
         nonlocal active
         with lock:
             if active is None:
                 return {"status": "not_running"}
             port_to_stop = active.port
-            _terminate_process(active.process)
-            script_deleted = active.shell.delete_shell_instance()
-            active = None
+            try:
+                active.shell.stop()
+            finally:
+                script_deleted = active.shell.delete_shell_instance()
+                active = None
             return {
                 "status": "stopped",
                 "port": port_to_stop,

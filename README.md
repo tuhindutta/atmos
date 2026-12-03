@@ -61,6 +61,18 @@ Applications embedding `create_master_agent()` directly must manage the shell
 manager lifecycle themselves and call `stop_persistent_terminal` before
 exiting when it is no longer needed.
 
+### Persistent shell platform support
+
+The persistent shell is supported on Linux and WSL with Bash. It uses a POSIX
+pseudo-terminal and process groups to retain shell state, capture terminal
+output, and clean up the API and its shell descendants. Native Windows is not
+supported by this implementation; run Atmos inside WSL instead. The API binds
+to `127.0.0.1`, checks that the ready server matches the generated instance,
+and retries a short range of candidate ports. Port selection still has a small
+bind-to-launch race, which is handled by verifying server ownership during
+startup. Each manager writes a uniquely named temporary API script, so parallel
+manager instances do not overwrite one another's generated files.
+
 ## Features
 
 - **Chat and threads:** Conversations are isolated by thread ID. The browser
@@ -129,4 +141,3 @@ to them from a compatible MCP client or start them separately.
 The shell API template is written to a generated Python file when the shell
 starts. `.venv/`, `.env`, the SQLite database, and generated/runtime files are
 local artifacts.
-
