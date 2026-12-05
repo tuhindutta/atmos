@@ -15,8 +15,8 @@ quality, latency, or resource use).
 
 - Put every artifact created during an evolution run—including plans, notes,
   state, logs, snapshots, backups, test output, and diffs—inside that run's
-  directory under `.atmos/skills/evolution/runs/`. Do not write run artifacts
-  to `.atmos/evolutions/`, a system temp directory, or another project path.
+  directory under `.atmos/evolutions/`. Do not write run artifacts to the
+  skill directory, a system temp directory, or another project path.
 - Make implementation changes in the actual project files and locations that
   own the behavior. The run directory is for workflow artifacts, not a staging
   clone or a substitute implementation tree.
@@ -37,7 +37,7 @@ quality, latency, or resource use).
 
 Create a unique run directory for each evolution:
 
-`.atmos/skills/evolution/runs/YYYYMMDD-HHMMSS-<short-kebab-case-slug>/`
+`.atmos/evolutions/YYYYMMDD-HHMMSS-<short-kebab-case-slug>/`
 
 Use local time. If the name already exists, append `-2`, `-3`, and so on;
 never reuse an existing run directory. Keep all artifacts for the run beneath
