@@ -19,7 +19,7 @@ from shell.persistent_shell_manager_tools import (
 ATMOS_DIRECTORY = Path(__file__).resolve().parent.parent / ".atmos"
 
 
-def sub_agent(model: str | BaseChatModel) -> BaseTool:
+def sub_agent(model: str | BaseChatModel, python_runtime: str = "./.venv/bin/python") -> BaseTool:
 
     @tool
     async def query_sub_agent(
@@ -27,7 +27,6 @@ def sub_agent(model: str | BaseChatModel) -> BaseTool:
         system_prompt: str,
         query: str,
         *,
-        python_runtime: str = "./.venv/bin/python",
         port: int = 8083,
         startup_timeout: float = 10.0,
     ):
