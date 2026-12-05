@@ -190,6 +190,24 @@ class SQLiteMemory:
             ).fetchall()
         return [row[0] for row in rows]
 
+    def list_thread_titles(self) -> dict[str, str]:
+        """Return each saved thread's first user message as its display title."""
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT message.thread_id, message.content
+                FROM conversation_messages AS message
+                JOIN (
+                    SELECT thread_id, MIN(id) AS first_message_id
+                    FROM conversation_messages
+                    WHERE role = 'user'
+                    GROUP BY thread_id
+                ) AS first_user
+                    ON first_user.first_message_id = message.id
+                """
+            ).fetchall()
+        return {thread_id: content for thread_id, content in rows}
+
     def search_conversations(
         self, query: str, *, limit: int = 100
     ) -> list[dict[str, str]]:

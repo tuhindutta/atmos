@@ -19,6 +19,7 @@ const memoryList = document.querySelector("#memory-list");
 const memoryStatus = document.querySelector("#memory-status");
 
 let activeThread = "";
+let threadTitles = new Map();
 let busy = false;
 let threadSearchTimer;
 let memorySearchTimer;
@@ -39,9 +40,17 @@ async function request(path, options = {}) {
 }
 
 function threadName(threadId) {
-  return threadId === "default"
-    ? "Default conversation"
-    : `Conversation ${threadId.slice(0, 8)}`;
+  if (threadId === "default") return "Default conversation";
+  const prompt = threadTitles.get(threadId);
+  if (typeof prompt !== "string" || !prompt.trim()) return "New conversation";
+
+  const title = prompt
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/[`*_~#>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!title) return "New conversation";
+  return title.length > 54 ? `${title.slice(0, 51).trimEnd()}…` : title;
 }
 
 function setActiveThread(threadId) {
@@ -253,7 +262,8 @@ async function streamChat(threadId, message, onEvent) {
 
 async function loadThreads(query = threadSearch.value.trim()) {
   const search = query ? `?query=${encodeURIComponent(query)}` : "";
-  const { threads, matches } = await request(`/api/threads${search}`);
+  const { threads, matches, thread_titles: titles = {} } = await request(`/api/threads${search}`);
+  threadTitles = new Map(Object.entries(titles));
   const firstMatch = new Map();
   for (const match of matches) {
     if (!firstMatch.has(match.thread_id)) firstMatch.set(match.thread_id, match);
@@ -274,7 +284,7 @@ async function loadThreads(query = threadSearch.value.trim()) {
     button.type = "button";
     button.className = "thread-item";
     button.dataset.threadId = threadId;
-    button.title = threadId;
+    button.title = threadName(threadId);
     const icon = document.createElement("span");
     icon.className = "thread-icon";
     icon.textContent = "◷";

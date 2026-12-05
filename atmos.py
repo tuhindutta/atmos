@@ -368,7 +368,11 @@ def create_app(database_path: Path = DEFAULT_DATABASE) -> FastAPI:
             if query.strip()
             else memory.list_threads()
         )
-        return {"threads": threads, "matches": matches}
+        return {
+            "threads": threads,
+            "matches": matches,
+            "thread_titles": memory.list_thread_titles(),
+        }
 
     @app.get("/api/threads/{thread_id}/messages")
     async def get_messages(
