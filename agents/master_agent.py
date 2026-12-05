@@ -57,10 +57,10 @@ def create_master_agent(
         tools=[
             *shell_tools,
             *resource_tools,
-            sub_agent(model),
+            sub_agent(model, python_runtime),
             *memory_tools,
             *additional_tools,
-            *create_query_image_tool(model, python_runtime)
+            *create_query_image_tool(model)
         ],
         name="Atmos",
         system_prompt=system_prompt,
