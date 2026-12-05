@@ -7,6 +7,8 @@ const threadLabel = document.querySelector("#active-thread-label");
 const chatForm = document.querySelector("#chat-form");
 const messageInput = document.querySelector("#message-input");
 const sendButton = document.querySelector("#send-button");
+const stopButton = document.querySelector("#stop-button");
+const clearThreadButton = document.querySelector("#clear-thread");
 const voiceButton = document.querySelector("#voice-button");
 const inputHint = document.querySelector("#input-hint");
 const newChatButton = document.querySelector("#new-chat");
@@ -21,6 +23,8 @@ const memoryStatus = document.querySelector("#memory-status");
 let activeThread = "";
 let threadTitles = new Map();
 let busy = false;
+let activeRequestId = "";
+let activeRequestThread = "";
 let threadSearchTimer;
 let memorySearchTimer;
 let speechRecognition = null;
@@ -209,14 +213,14 @@ function showMessages(messages) {
   welcome.hidden = messages.length > 0;
 }
 
-async function streamChat(threadId, message, onEvent) {
+async function streamChat(requestId, threadId, message, onEvent) {
   const response = await fetch("/api/chat", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "Accept": "text/event-stream",
     },
-    body: JSON.stringify({ thread_id: threadId, message }),
+    body: JSON.stringify({ request_id: requestId, thread_id: threadId, message }),
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
@@ -229,6 +233,7 @@ async function streamChat(threadId, message, onEvent) {
   let buffer = "";
   let answer = null;
   let answerHtml = null;
+  let cancelled = false;
   const consumeFrame = (frame) => {
     const data = frame
       .split("\n")
@@ -238,6 +243,7 @@ async function streamChat(threadId, message, onEvent) {
     if (!data) return;
     const event = JSON.parse(data);
     if (event.type === "error") throw new Error(event.message);
+    if (event.type === "cancelled") cancelled = true;
     if (event.type === "final") {
       answer = event.answer;
       answerHtml = event.html;
@@ -256,6 +262,7 @@ async function streamChat(threadId, message, onEvent) {
     if (done) break;
   }
   if (buffer.trim()) consumeFrame(buffer);
+  if (cancelled) return { cancelled: true };
   if (answer === null) throw new Error("The agent stream ended without a final answer.");
   return { answer, html: answerHtml };
 }
@@ -371,15 +378,48 @@ function startNewConversation() {
   messageInput.focus();
 }
 
+function setChatBusy(isBusy, stopping = false) {
+  busy = isBusy;
+  sendButton.disabled = isBusy;
+  messageInput.disabled = isBusy;
+  stopButton.hidden = !isBusy;
+  stopButton.disabled = stopping;
+  stopButton.innerHTML = stopping
+    ? "Stopping…"
+    : '<span aria-hidden="true">■</span> Stop';
+  clearThreadButton.disabled = isBusy && activeThread === activeRequestThread;
+}
+
+stopButton.addEventListener("click", async () => {
+  if (!activeRequestId || stopButton.disabled) return;
+  stopButton.disabled = true;
+  stopButton.textContent = "Stopping…";
+  try {
+    const result = await request(
+      `/api/chat/${encodeURIComponent(activeRequestId)}/cancel`,
+      { method: "POST", body: "{}" },
+    );
+    if (result.status === "finished" || result.status === "not_active") {
+      stopButton.textContent = "Finishing…";
+    }
+  } catch (error) {
+    stopButton.disabled = false;
+    stopButton.innerHTML = '<span aria-hidden="true">■</span> Stop';
+    inputHint.textContent = `Could not stop the response: ${error.message}`;
+  }
+});
+
 chatForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (listening) speechRecognition?.stop();
   const message = messageInput.value.trim();
   if (!message || busy) return;
 
-  busy = true;
-  sendButton.disabled = true;
-  messageInput.disabled = true;
+  const threadId = activeThread;
+  const requestId = crypto.randomUUID();
+  activeRequestId = requestId;
+  activeRequestThread = threadId;
+  setChatBusy(true);
   addMessage("user", message);
   const pending = addMessage("assistant", "", { thinking: true });
   const activity = createActivityFeed();
@@ -387,25 +427,40 @@ chatForm.addEventListener("submit", async (event) => {
   messageInput.style.height = "auto";
 
   try {
-    const result = await streamChat(activeThread, message, (traceEvent) => {
-      if (traceEvent.type !== "final") {
+    const result = await streamChat(requestId, threadId, message, (traceEvent) => {
+      if (activeThread !== threadId) return;
+      if (traceEvent.type !== "final" && traceEvent.type !== "cancelled") {
         pending.remove();
         renderTraceEvent(activity, traceEvent);
       }
     });
     pending.remove();
-    if (!activity.entries.children.length) activity.element.remove();
-    addMessage("assistant", result.answer, { html: result.html });
-    await loadThreads();
+    if (result.cancelled) {
+      if (activity.entries.children.length) {
+        activity.element.querySelector("summary").textContent = "Agent activity · stopped";
+        for (const title of activity.element.querySelectorAll(".activity-title")) {
+          title.textContent = title.textContent.replace(" · running", " · stopped");
+        }
+      } else {
+        activity.element.remove();
+      }
+      if (activeThread === threadId) addMessage("assistant", "Stopped.");
+    } else {
+      if (!activity.entries.children.length) activity.element.remove();
+      if (activeThread === threadId) addMessage("assistant", result.answer, { html: result.html });
+      await loadThreads();
+    }
   } catch (error) {
     pending.remove();
     if (!activity.entries.children.length) activity.element.remove();
-    addMessage("assistant", error.message, { error: true });
+    if (activeThread === threadId) addMessage("assistant", error.message, { error: true });
   } finally {
-    busy = false;
-    sendButton.disabled = false;
-    messageInput.disabled = false;
-    messageInput.focus();
+    if (activeRequestId === requestId) {
+      activeRequestId = "";
+      activeRequestThread = "";
+      setChatBusy(false);
+      messageInput.focus();
+    }
   }
 });
 
@@ -531,7 +586,7 @@ memoryForm.addEventListener("submit", async (event) => {
   }
 });
 
-document.querySelector("#clear-thread").addEventListener("click", async () => {
+clearThreadButton.addEventListener("click", async () => {
   if (!threadList.querySelector(`[data-thread-id="${CSS.escape(activeThread)}"]`)) {
     startNewConversation();
     return;

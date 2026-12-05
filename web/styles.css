@@ -721,7 +721,8 @@ button {
 }
 
 .voice-button,
-.send-button {
+.send-button,
+.stop-button {
   display: grid;
   width: 33px;
   height: 33px;
@@ -732,6 +733,36 @@ button {
   color: white;
   cursor: pointer;
   transition: opacity .15s, transform .15s;
+}
+
+.stop-button {
+  display: inline-flex;
+  height: 33px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid #a74f5e;
+  border-radius: 10px;
+  background: #3b202a;
+  color: #ffabb5;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 650;
+  transition: background .15s, border-color .15s, opacity .15s;
+}
+
+.stop-button:hover:not(:disabled) {
+  border-color: #cf6675;
+  background: #512732;
+}
+
+.stop-button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+.stop-button[hidden] {
+  display: none;
 }
 
 .voice-button {

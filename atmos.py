@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import os
+import uuid
 from contextvars import ContextVar
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -81,11 +82,22 @@ class AgentRuntime:
     memory: SQLiteMemory
     shell_tools: list[Any]
     request_lock: asyncio.Lock
+    chat_jobs: dict[str, "ChatJob"]
+
+
+@dataclass
+class ChatJob:
+    request_id: str
+    thread_id: str
+    task: asyncio.Task[None] | None = None
+    cancel_requested: bool = False
+    completed: bool = False
 
 
 class ChatRequest(BaseModel):
     thread_id: str = Field(min_length=1, max_length=100)
     message: str = Field(min_length=1, max_length=20_000)
+    request_id: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class MemoryRequest(BaseModel):
@@ -172,82 +184,88 @@ async def stream_agent_events(
     for recovery in range(MAX_ERROR_RECOVERIES + 1):
         answer = ""
         try:
-            async for event in agent.astream_events(
+            event_stream = agent.astream_events(
                 {"messages": messages},
                 version="v2",
                 config={"recursion_limit": RECURSION_LIMIT},
-            ):
-                event_name = event.get("event")
-                data = event.get("data") or {}
-                run_id = str(event.get("run_id", ""))
-                if event_name == "on_chat_model_start":
-                    yield {
-                        "type": "ai_start",
-                        "run_id": run_id,
-                        "name": event.get("name", "AI"),
-                    }
-                elif event_name == "on_chat_model_stream":
-                    chunk = data.get("chunk")
-                    content = content_text(
-                        chunk.get("content", "")
-                        if isinstance(chunk, dict)
-                        else getattr(chunk, "content", "")
-                    )
-                    if content:
+            )
+            try:
+                async for event in event_stream:
+                    event_name = event.get("event")
+                    data = event.get("data") or {}
+                    run_id = str(event.get("run_id", ""))
+                    if event_name == "on_chat_model_start":
                         yield {
-                            "type": "ai_delta",
+                            "type": "ai_start",
                             "run_id": run_id,
-                            "content": content,
+                            "name": event.get("name", "AI"),
                         }
-                elif event_name == "on_chat_model_end":
-                    result = message_output(data.get("output"))
-                    result["html"] = render_markdown(result["content"])
-                    if result["content"]:
-                        answer = result["content"]
-                    yield {
-                        "type": "ai_message",
-                        "run_id": run_id,
-                        "name": event.get("name", "AI"),
-                        **result,
-                    }
-                elif event_name == "on_tool_start":
-                    yield {
-                        "type": "tool_start",
-                        "run_id": run_id,
-                        "name": event.get("name", "tool"),
-                        "input": json_safe(data.get("input")),
-                    }
-                elif event_name == "on_tool_end":
-                    yield {
-                        "type": "tool_end",
-                        "run_id": run_id,
-                        "name": event.get("name", "tool"),
-                        "output": json_safe(data.get("output")),
-                    }
-                elif event_name == "on_tool_error":
-                    yield {
-                        "type": "tool_error",
-                        "run_id": run_id,
-                        "name": event.get("name", "tool"),
-                        "error": str(data.get("error", "Tool failed.")),
-                    }
-                elif event_name == "on_custom_event":
-                    if event.get("name") == "agent_progress":
-                        message = data.get("message")
-                        if isinstance(message, str):
-                            yield {"type": "progress", "message": message}
-                    else:
+                    elif event_name == "on_chat_model_stream":
+                        chunk = data.get("chunk")
+                        content = content_text(
+                            chunk.get("content", "")
+                            if isinstance(chunk, dict)
+                            else getattr(chunk, "content", "")
+                        )
+                        if content:
+                            yield {
+                                "type": "ai_delta",
+                                "run_id": run_id,
+                                "content": content,
+                            }
+                    elif event_name == "on_chat_model_end":
+                        result = message_output(data.get("output"))
+                        result["html"] = render_markdown(result["content"])
+                        if result["content"]:
+                            answer = result["content"]
                         yield {
-                            "type": "custom",
-                            "name": event.get("name", "Agent event"),
-                            "data": json_safe(data),
+                            "type": "ai_message",
+                            "run_id": run_id,
+                            "name": event.get("name", "AI"),
+                            **result,
                         }
-                elif event_name == "on_chain_end" and not event.get("parent_ids"):
-                    result = final_message(data.get("output"))
-                    if result and result["content"]:
-                        answer = result["content"]
+                    elif event_name == "on_tool_start":
+                        yield {
+                            "type": "tool_start",
+                            "run_id": run_id,
+                            "name": event.get("name", "tool"),
+                            "input": json_safe(data.get("input")),
+                        }
+                    elif event_name == "on_tool_end":
+                        yield {
+                            "type": "tool_end",
+                            "run_id": run_id,
+                            "name": event.get("name", "tool"),
+                            "output": json_safe(data.get("output")),
+                        }
+                    elif event_name == "on_tool_error":
+                        yield {
+                            "type": "tool_error",
+                            "run_id": run_id,
+                            "name": event.get("name", "tool"),
+                            "error": str(data.get("error", "Tool failed.")),
+                        }
+                    elif event_name == "on_custom_event":
+                        if event.get("name") == "agent_progress":
+                            message = data.get("message")
+                            if isinstance(message, str):
+                                yield {"type": "progress", "message": message}
+                        else:
+                            yield {
+                                "type": "custom",
+                                "name": event.get("name", "Agent event"),
+                                "data": json_safe(data),
+                            }
+                    elif event_name == "on_chain_end" and not event.get("parent_ids"):
+                        result = final_message(data.get("output"))
+                        if result and result["content"]:
+                            answer = result["content"]
+            finally:
+                await event_stream.aclose()
             yield {"type": "final", "answer": answer}
             return
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:
             if recovery == MAX_ERROR_RECOVERIES:
                 raise
@@ -299,6 +317,7 @@ async def lifespan(app: FastAPI):
             memory=memory,
             shell_tools=shell_tools,
             request_lock=asyncio.Lock(),
+            chat_jobs={},
         )
         yield
     finally:
@@ -397,45 +416,84 @@ def create_app(database_path: Path = DEFAULT_DATABASE) -> FastAPI:
             raise HTTPException(status_code=422, detail="Message cannot be empty.")
 
         runtime: AgentRuntime = request.app.state.runtime
+        request_id = payload.request_id or uuid.uuid4().hex
+        if request_id in runtime.chat_jobs:
+            raise HTTPException(status_code=409, detail="Request ID is already active.")
+        job = ChatJob(request_id=request_id, thread_id=thread_id)
+        runtime.chat_jobs[request_id] = job
 
         async def event_stream():
-            trace: list[dict[str, Any]] = []
-            async with runtime.request_lock:
-                thread_id_token = request.app.state.current_thread_id.set(thread_id)
+            queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+
+            async def run_job() -> None:
+                cancelled = False
+                thread_id_token = None
                 try:
-                    history = runtime.memory.recent_messages(
-                        thread_id, limit=HISTORY_LIMIT
-                    )
-                    try:
-                        async for event in stream_agent_events(
-                            runtime.agent,
-                            message,
-                            history,
-                        ):
-                            if event["type"] == "final":
-                                event["html"] = render_markdown(event["answer"])
-                                runtime.memory.save_turn(
-                                    thread_id,
-                                    message,
-                                    event["answer"],
-                                    events=trace,
+                    if job.cancel_requested:
+                        cancelled = True
+                    else:
+                        async with runtime.request_lock:
+                            if job.cancel_requested:
+                                cancelled = True
+                            else:
+                                thread_id_token = request.app.state.current_thread_id.set(thread_id)
+                                history = runtime.memory.recent_messages(
+                                    thread_id, limit=HISTORY_LIMIT
                                 )
-                                event["thread_id"] = thread_id
-                            elif event["type"] != "ai_delta":
-                                trace.append(event)
-                            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-                    except Exception:
-                        logger.exception("Agent request failed")
-                        error = {
-                            "type": "error",
-                            "message": (
-                                "The agent could not complete the request. "
-                                "Check server logs."
-                            )
-                        }
-                        yield f"data: {json.dumps(error)}\n\n"
+                                agent_events = stream_agent_events(
+                                    runtime.agent,
+                                    message,
+                                    history,
+                                )
+                                try:
+                                    async for event in agent_events:
+                                        if event["type"] == "final":
+                                            event["html"] = render_markdown(event["answer"])
+                                            runtime.memory.save_turn(
+                                                thread_id,
+                                                message,
+                                                event["answer"],
+                                                events=trace,
+                                            )
+                                            job.completed = True
+                                            event["thread_id"] = thread_id
+                                        elif event["type"] != "ai_delta":
+                                            trace.append(event)
+                                        await queue.put(event)
+                                finally:
+                                    await agent_events.aclose()
+                except asyncio.CancelledError:
+                    cancelled = True
+                except Exception:
+                    logger.exception("Agent request failed")
+                    await queue.put({
+                        "type": "error",
+                        "message": (
+                            "The agent could not complete the request. "
+                            "Check server logs."
+                        ),
+                    })
                 finally:
-                    request.app.state.current_thread_id.reset(thread_id_token)
+                    if thread_id_token is not None:
+                        request.app.state.current_thread_id.reset(thread_id_token)
+                    if cancelled:
+                        await queue.put({"type": "cancelled"})
+                    await queue.put(None)
+
+            trace: list[dict[str, Any]] = []
+            job.task = asyncio.create_task(run_job(), name=f"chat-{request_id}")
+            try:
+                while True:
+                    event = await queue.get()
+                    if event is None:
+                        break
+                    yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+            finally:
+                if job.task is not None and not job.task.done():
+                    job.cancel_requested = True
+                    job.task.cancel()
+                    await asyncio.gather(job.task, return_exceptions=True)
+                runtime.chat_jobs.pop(request_id, None)
 
         return StreamingResponse(
             event_stream(),
@@ -445,6 +503,20 @@ def create_app(database_path: Path = DEFAULT_DATABASE) -> FastAPI:
                 "X-Accel-Buffering": "no",
             },
         )
+
+    @app.post("/api/chat/{request_id}/cancel")
+    async def cancel_chat(request_id: str, request: Request) -> dict[str, str]:
+        runtime: AgentRuntime = request.app.state.runtime
+        job = runtime.chat_jobs.get(request_id)
+        if job is None:
+            return {"status": "not_active"}
+        if job.completed:
+            return {"status": "finished"}
+        if not job.cancel_requested:
+            job.cancel_requested = True
+            if job.task is not None:
+                job.task.cancel()
+        return {"status": "cancelling"}
 
     @app.delete("/api/threads/{thread_id}")
     async def clear_thread(thread_id: str, request: Request) -> dict[str, int]:
