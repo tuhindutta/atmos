@@ -7,30 +7,45 @@ from pathlib import Path
 
 PROMPTS_DIRECTORY = Path(__file__).resolve().parent.parent / "prompts"
 
+MASTER_AGENT_PROMPT = "master_agent_prompt.md"
+PROTOCOL_PROMPTS = (
+    "execution_protocol.md",
+    "delegation_protocol.md",
+    "memory_protocol.md",
+    "long_term_memory.md",
+)
+
+
+def _read_prompt(filename: str) -> str:
+    """Read a prompt file and provide a clear error if it is missing."""
+    path = PROMPTS_DIRECTORY / filename
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"Required prompt file not found: {path}"
+        ) from exc
+
 
 def load_master_agent_prompt() -> str:
     """Load the master prompt together with its referenced protocols."""
-    master_prompt = (PROMPTS_DIRECTORY / "master_agent_prompt.md").read_text(
-        encoding="utf-8"
-    )
-    protocols = (
-        "execution_protocol.md",
-        "delegation_protocol.md",
-        "memory_protocol.md",
-    )
-    protocol_text = [
-        (PROMPTS_DIRECTORY / protocol).read_text(encoding="utf-8")
-        for protocol in protocols
-    ]
-    return f"{master_prompt.rstrip()}\n\n" + "\n\n".join(protocol_text)
+    sections = [_read_prompt(MASTER_AGENT_PROMPT)]
+    sections.extend(_read_prompt(protocol) for protocol in PROTOCOL_PROMPTS)
+    return "\n\n".join(section for section in sections if section)
 
 
 def append_execution_protocol(system_prompt: str) -> str:
     """Add the execution protocol to a caller-provided agent prompt."""
-    execution_protocol = (PROMPTS_DIRECTORY / "execution_protocol.md").read_text(
-        encoding="utf-8"
-    )
-    return f"{system_prompt.rstrip()}\n\n{execution_protocol}"
+    base_prompt = system_prompt.strip()
+    execution_protocol = _read_prompt("execution_protocol.md")
+    sections = [base_prompt, execution_protocol]
+    return "\n\n".join(section for section in sections if section)
 
 
-__all__ = ["append_execution_protocol", "load_master_agent_prompt"]
+__all__ = [
+    "MASTER_AGENT_PROMPT",
+    "PROTOCOL_PROMPTS",
+    "PROMPTS_DIRECTORY",
+    "append_execution_protocol",
+    "load_master_agent_prompt",
+]

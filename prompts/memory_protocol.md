@@ -19,6 +19,31 @@ that omits `memory_tools` does not provide `remember_memory` or
 
 ## Long-term memories
 
+The master prompt loads `prompts/long_term_memory.md` as durable baseline
+context for personality, tone, names, communication style, and technical
+preferences. That file contains only actual memories, organized as concise
+Markdown entries; it must not contain memory-management instructions.
+
+### Updating baseline memories
+
+- The canonical project-relative path is `prompts/long_term_memory.md`.
+- Edit this file directly only when the user explicitly asks you to add,
+  change, or remove a stable baseline preference.
+- Read the file before editing and preserve its Markdown structure.
+- Keep entries factual, specific, reusable, and brief. Use declarative wording
+  rather than conversation transcripts.
+- Organize entries under appropriate headings such as personality,
+  communication, names and preferences, or technical conventions.
+- Update or remove conflicting and stale entries; reconcile them with the
+  newest explicit preference.
+- Do not add secrets, passwords, access tokens, private keys, sensitive
+  personal data, temporary task details, unsupported assumptions, or facts
+  inferred from one ambiguous exchange.
+- Prefer `remember_memory` for durable facts discovered during conversation
+  rather than rewriting this file implicitly.
+- If the user asks to use a value only for the current conversation, treat it
+  as temporary context and do not add it to this file.
+
 The web app gives the master three memory/history tools:
 
 - `remember_memory` saves a non-empty memory. Atmos should use it for durable,
