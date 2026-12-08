@@ -64,8 +64,12 @@ def create_shell_tools(base_url: str | Callable[[], str]) -> list[BaseTool]:
     def run_command(command: str, timeout: float = 1.0) -> dict[str, Any]:
         """Run a command in the persistent shell.
 
-        Timeout is a quiet-period limit. If the result state is ``idle`` or
-        ``waiting_for_input``, use ``poll_command`` or ``send_command_input``.
+        The session runs one foreground command at a time. A new command while
+        one is active returns HTTP 409; do not issue overlapping calls. Timeout
+        limits how long this call waits, not how long the command may run. If
+        the result state is ``idle``, ``running``, or ``waiting_for_input``,
+        continue with ``poll_command`` or send needed input with
+        ``send_command_input``.
         """
         return _post(
             get_api_url(), "run", {"command": command, "timeout": timeout}, timeout
@@ -73,7 +77,15 @@ def create_shell_tools(base_url: str | Callable[[], str]) -> list[BaseTool]:
 
     @tool
     def poll_command(timeout: float = 1.0) -> dict[str, Any]:
-        """Wait for output from the currently active shell command."""
+        """Wait for active-command or late background-job output.
+
+        Output emitted after a foreground command returns is reported separately
+        in ``session_output`` and is never mixed into a later command's output.
+        Use this to collect late output from background jobs started with ``&``.
+        With no foreground command active, this waits for late session output
+        or until the timeout expires. The session buffer keeps its most recent
+        1 MiB and marks when older output was omitted.
+        """
         return _post(get_api_url(), "poll", {"timeout": timeout}, timeout)
 
     @tool

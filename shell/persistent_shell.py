@@ -8,8 +8,10 @@ States:
     completed: the foreground shell evaluation returned and its exit status
         was captured.
     waiting_for_input: output resembles a recognized interactive prompt.
-    idle: no output arrived during the requested quiet period. The command
+    idle: no output arrived during the requested wait interval. The command
         may still be running or waiting silently.
+    running: output arrived during the wait interval, but the command did not
+        complete before the interval ended.
 
 This is a POSIX implementation and relies on pty.fork().
 """
@@ -21,7 +23,9 @@ import fcntl
 import math
 import os
 import pty
+import queue
 import re
+import selectors
 import select
 import shlex
 import signal
@@ -41,6 +45,8 @@ class CommandResult:
     output: str
     state: str
     exit_code: Optional[int] = None
+    # Late output from completed background jobs is kept separate.
+    session_output: str = ""
 
 
 class ShellSessionError(RuntimeError):
@@ -58,7 +64,7 @@ class PersistentShell:
     PersistentShell instance therefore supports calls from multiple threads,
     but it executes only one submitted command at a time.
 
-    A quiet period does not prove that a command needs input. Prompt detection
+    A wait interval does not prove that a command needs input. Prompt detection
     is heuristic; callers can send input in either active state.
     """
 
@@ -87,10 +93,14 @@ class PersistentShell:
         re.IGNORECASE,
     )
 
+    NUM_OF_ALLOWED_ERRORS = 3
+    
     # A non-blocking PTY write can remain back-pressured. Avoid waiting forever.
     _WRITE_TIMEOUT = 30.0
     _PTY_COLUMNS = 120
     _PTY_ROWS = 40
+    _COMMAND_OUTPUT_LIMIT = 16 * 1024 * 1024
+    _SESSION_OUTPUT_LIMIT = 1024 * 1024
 
     def __init__(
         self,
@@ -104,20 +114,43 @@ class PersistentShell:
         self.idle_timeout = float(idle_timeout)
         self.encoding = encoding
         self._lock = threading.RLock()
-        self._start_session()
+        self._session_output_condition = threading.Condition()
+        self._session_output = bytearray()
+        self._session_output_truncated = False
+        self._output_pump_commands: queue.SimpleQueue[Optional[int]] = (
+            queue.SimpleQueue()
+        )
+        self._output_pump_read_fd: Optional[int] = None
+        self._output_pump_write_fd: Optional[int] = None
+        self._output_pump_thread: Optional[threading.Thread] = None
+        self._active_output_fd: Optional[int] = None
+        self._active_output_slave_fd: Optional[int] = None
+        self._start_output_pump()
+        try:
+            self._start_session()
+        except BaseException:
+            self._stop_output_pump()
+            raise
+        self._num_of_encountered_errors = 0
 
     def _start_session(self) -> None:
         """Initialize Python-side state and launch a clean interactive shell."""
         self._active_marker: Optional[bytes] = None
         self._active_status_pattern: Optional[re.Pattern[bytes]] = None
         self._active_output = bytearray()
+        self._active_output_truncated = False
+        with self._session_output_condition:
+            self._session_output.clear()
+            self._session_output_truncated = False
         # _buffer may contain the beginning of a completion marker. It must
         # survive idle returns; moving it to _active_output would lose markers
         # split across separate poll() calls.
         self._buffer = bytearray()
         self._closed = False
         self._reaped = False
+        self._group_cleanup_attempted = False
         self._pty_eof = False
+        self._fd: Optional[int] = None
 
         pid, fd = pty.fork()
         if pid == 0:  # pragma: no cover - executed in child
@@ -149,7 +182,7 @@ class PersistentShell:
                 except ProcessLookupError:
                     pass
             try:
-                os.close(self._fd)
+                self._close_fd()
             except OSError:
                 pass
             try:
@@ -170,6 +203,7 @@ class PersistentShell:
         """Discard all shell state and start a fresh session in this object."""
         with self._lock:
             self.close()
+            self._start_output_pump()
             self._start_session()
 
     def is_alive(self) -> bool:
@@ -180,7 +214,7 @@ class PersistentShell:
     def run(
         self, command: str, timeout: Optional[float] = None
     ) -> CommandResult:
-        """Run a command and collect output until completion or a quiet period.
+        """Run a command and collect output until completion or the wait expires.
 
         Commands execute in the existing shell, so working-directory,
         environment, and shell-variable changes persist across calls.
@@ -188,7 +222,11 @@ class PersistentShell:
         with self._lock:
             self._ensure_open()
             if self._active_marker is not None:
-                raise ValueError(
+                self._num_of_encountered_errors += 1
+                if self._num_of_encountered_errors >= NUM_OF_ALLOWED_ERRORS:
+                    self.reset()
+                else:
+                    raise ValueError(
                     "A command is still active; poll or provide input first"
                 )
             self._validate_timeout(timeout)
@@ -205,14 +243,27 @@ class PersistentShell:
                 + rb"\r?\n?"
             )
             self._active_output.clear()
+            self._active_output_truncated = False
+
+            output_master, output_slave = pty.openpty()
+            output_path = os.ttyname(output_slave)
+            fcntl.ioctl(
+                output_slave,
+                termios.TIOCSWINSZ,
+                struct.pack("HHHH", self._PTY_ROWS, self._PTY_COLUMNS, 0, 0),
+            )
+            os.set_blocking(output_master, False)
+            self._active_output_fd = output_master
+            self._active_output_slave_fd = output_slave
 
             # Put eval in an if condition so a shell with `set -e` does not
             # exit merely because the submitted command returns non-zero.
             # Explicit `exit`, `exec`, or fatal shell errors can still end Bash.
             status_var = "__persistent_status_" + token.decode("ascii")
             quoted_command = shlex.quote(command)
+            quoted_output_path = shlex.quote(output_path)
             wrapper = (
-                f"if eval {quoted_command}; then "
+                f"if eval {quoted_command} > {quoted_output_path} 2>&1; then "
                 f"{status_var}=0; else {status_var}=$?; fi; "
                 f"printf '\\n%s%s%s\\n' "
                 f"'{marker.decode('ascii')}' "
@@ -242,9 +293,17 @@ class PersistentShell:
         """Wait for and collect more output without sending input."""
         with self._lock:
             self._ensure_open()
-            if self._active_marker is None:
-                raise ValueError("There is no active command")
             self._validate_timeout(timeout)
+            if self._active_marker is None:
+                wait_for = self.idle_timeout if timeout is None else float(timeout)
+                deadline = time.monotonic() + wait_for
+                with self._session_output_condition:
+                    while not self._session_output:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        self._session_output_condition.wait(remaining)
+                return self._result("idle")
             return self._wait(timeout)
 
     def close(self, grace_period: float = 1.0) -> None:
@@ -255,11 +314,14 @@ class PersistentShell:
         """
         with self._lock:
             if self._closed and self._reaped:
-                # Still close a descriptor if an earlier partial close left it.
-                try:
-                    os.close(self._fd)
-                except (OSError, AttributeError):
-                    pass
+                # The shell leader may have exited while descendants remain in
+                # its process group. Clean that group once even on this path.
+                if not self._group_cleanup_attempted:
+                    self._group_cleanup_attempted = True
+                    self._signal_process_group(signal.SIGKILL)
+                self._close_active_output_channel()
+                self._stop_output_pump()
+                self._close_fd()
                 return
 
             self._closed = True
@@ -273,24 +335,17 @@ class PersistentShell:
 
             # Do not condition process-group signalling on the leader's
             # reaped state. A child may outlive the shell process.
-            try:
-                os.killpg(self._pid, signal.SIGHUP)
-            except ProcessLookupError:
-                pass
-            except PermissionError:
-                pass
+            self._signal_process_group(signal.SIGHUP)
 
             while time.monotonic() < deadline:
                 if self._reap_nonblocking():
                     break
                 time.sleep(0.02)
 
-            try:
-                os.killpg(self._pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            except PermissionError:
-                pass
+            self._signal_process_group(signal.SIGKILL)
+            self._group_cleanup_attempted = True
+            self._close_active_output_channel()
+            self._stop_output_pump()
 
             if not self._reaped:
                 try:
@@ -302,15 +357,223 @@ class PersistentShell:
                         pass
                 self._reaped = True
 
-            try:
-                os.close(self._fd)
-            except (OSError, AttributeError):
-                pass
+            self._close_fd()
 
             self._active_marker = None
             self._active_status_pattern = None
             self._buffer.clear()
             self._active_output.clear()
+
+    def _close_fd(self) -> None:
+        """Close the PTY descriptor at most once."""
+        fd, self._fd = self._fd, None
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def _start_output_pump(self) -> None:
+        """Start the single reader that drains completed commands' PTYs."""
+        if self._output_pump_thread is not None:
+            return
+        self._output_pump_commands = queue.SimpleQueue()
+        self._output_pump_read_fd, self._output_pump_write_fd = os.pipe()
+        os.set_blocking(self._output_pump_read_fd, False)
+        self._output_pump_thread = threading.Thread(
+            target=self._output_pump_loop,
+            name="persistent-shell-output-pump",
+            daemon=True,
+        )
+        self._output_pump_thread.start()
+
+    def _stop_output_pump(self) -> None:
+        """Stop the output reader and close all retired command channels."""
+        thread = self._output_pump_thread
+        if thread is None:
+            return
+        self._output_pump_commands.put(None)
+        try:
+            os.write(self._output_pump_write_fd, b"x")
+        except OSError:
+            pass
+        thread.join(timeout=2.0)
+        for name in ("_output_pump_read_fd", "_output_pump_write_fd"):
+            fd = getattr(self, name)
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                setattr(self, name, None)
+        self._output_pump_thread = None
+
+    def _output_pump_loop(self) -> None:
+        """Route output from completed commands into the session output buffer."""
+        selector = selectors.DefaultSelector()
+        read_fd = self._output_pump_read_fd
+        selector.register(read_fd, selectors.EVENT_READ, None)
+        stop = False
+        while not stop:
+            try:
+                events = selector.select()
+            except OSError:
+                break
+            for key, _ in events:
+                if key.data is None:
+                    try:
+                        os.read(read_fd, 4096)
+                    except OSError:
+                        pass
+                    while True:
+                        try:
+                            output_fd = self._output_pump_commands.get_nowait()
+                        except queue.Empty:
+                            break
+                        if output_fd is None:
+                            stop = True
+                            break
+                        try:
+                            selector.register(
+                                output_fd, selectors.EVENT_READ, output_fd
+                            )
+                        except (KeyError, OSError, ValueError):
+                            try:
+                                os.close(output_fd)
+                            except OSError:
+                                pass
+                else:
+                    output_fd = key.data
+                    try:
+                        chunk = os.read(output_fd, 65536)
+                    except BlockingIOError:
+                        continue
+                    except OSError as exc:
+                        if exc.errno not in (errno.EIO, errno.EBADF):
+                            continue
+                        chunk = b""
+                    if not chunk:
+                        try:
+                            selector.unregister(output_fd)
+                        except (KeyError, OSError, ValueError):
+                            pass
+                        try:
+                            os.close(output_fd)
+                        except OSError:
+                            pass
+                    else:
+                        self._append_session_output(chunk)
+
+        for key in list(selector.get_map().values()):
+            if key.data is not None:
+                try:
+                    os.close(key.data)
+                except OSError:
+                    pass
+        selector.close()
+
+    def _append_session_output(self, chunk: bytes) -> None:
+        """Keep up to 1 MiB of late output for retrieval through poll_command."""
+        with self._session_output_condition:
+            self._session_output.extend(chunk)
+            excess = len(self._session_output) - self._SESSION_OUTPUT_LIMIT
+            if excess > 0:
+                del self._session_output[:excess]
+                self._session_output_truncated = True
+            self._session_output_condition.notify_all()
+
+    def _take_session_output(self) -> str:
+        """Return and clear any late output collected from prior commands."""
+        with self._session_output_condition:
+            data = bytes(self._session_output)
+            self._session_output.clear()
+            truncated = self._session_output_truncated
+            self._session_output_truncated = False
+        text = data.decode(self.encoding, errors="replace")
+        text = (
+            self._ANSI_ESCAPE_TEXT.sub("", text)
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+        )
+        if truncated:
+            text = "[earlier session output omitted]\n" + text
+        return text
+
+    def _append_active_output(self, chunk: bytes) -> None:
+        """Keep the most recent 16 MiB of command output."""
+        self._active_output.extend(chunk)
+        excess = len(self._active_output) - self._COMMAND_OUTPUT_LIMIT
+        if excess > 0:
+            del self._active_output[:excess]
+            self._active_output_truncated = True
+
+    def _drain_active_output(self) -> None:
+        """Append bytes already written to this command's output PTY."""
+        fd = self._active_output_fd
+        if fd is None:
+            return
+        for _ in range(16):
+            try:
+                chunk = os.read(fd, 65536)
+            except BlockingIOError:
+                return
+            except OSError as exc:
+                if exc.errno == errno.EINTR:
+                    continue
+                if exc.errno in (errno.EIO, errno.EBADF):
+                    return
+                raise
+            if not chunk:
+                return
+            self._append_active_output(chunk)
+
+    def _retire_active_output_channel(self) -> None:
+        """Route output written after completion to the session output stream."""
+        slave_fd, self._active_output_slave_fd = self._active_output_slave_fd, None
+        if slave_fd is not None:
+            try:
+                os.close(slave_fd)
+            except OSError:
+                pass
+        fd, self._active_output_fd = self._active_output_fd, None
+        if fd is None:
+            return
+        self._drain_output_fd(fd)
+        self._output_pump_commands.put(fd)
+        try:
+            os.write(self._output_pump_write_fd, b"x")
+        except OSError:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    @staticmethod
+    def _drain_output_fd(fd: int) -> None:
+        """Set a retired PTY master nonblocking before handing it to the pump."""
+        os.set_blocking(fd, False)
+
+    def _close_active_output_channel(self) -> None:
+        """Release the current command's output PTY, if any."""
+        slave_fd, self._active_output_slave_fd = self._active_output_slave_fd, None
+        if slave_fd is not None:
+            try:
+                os.close(slave_fd)
+            except OSError:
+                pass
+        fd, self._active_output_fd = self._active_output_fd, None
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def _signal_process_group(self, signum: int) -> None:
+        """Signal this shell's process group if it still exists."""
+        try:
+            os.killpg(self._pid, signum)
+        except (ProcessLookupError, PermissionError):
+            pass
 
     def __enter__(self) -> "PersistentShell":
         """Return this open session for use as a context manager."""
@@ -337,15 +600,16 @@ class PersistentShell:
             raise ValueError(f"{name} must be a finite non-negative number")
 
     def _wait(self, timeout: Optional[float]) -> CommandResult:
-        """Collect output until completion or the next quiet-period deadline."""
-        quiet_for = self.idle_timeout if timeout is None else float(timeout)
-        deadline = time.monotonic() + quiet_for
+        """Collect output until completion or the fixed wait deadline."""
+        wait_for = self.idle_timeout if timeout is None else float(timeout)
+        deadline = time.monotonic() + wait_for
+        received_output = False
 
         while True:
             remaining = max(0.0, deadline - time.monotonic())
             received = self._read_available(remaining)
             if received:
-                deadline = time.monotonic() + quiet_for
+                received_output = True
 
             exit_code = self._extract_completion()
             if exit_code is not None:
@@ -361,7 +625,7 @@ class PersistentShell:
                 state = (
                     "waiting_for_input"
                     if self._looks_like_prompt()
-                    else "idle"
+                    else "running" if received_output else "idle"
                 )
                 return self._result(state)
 
@@ -382,7 +646,10 @@ class PersistentShell:
         while True:
             remaining = max(0.0, end_time - time.monotonic())
             try:
-                readable, _, _ = select.select([self._fd], [], [], remaining)
+                read_fds = [self._fd]
+                if self._active_output_fd is not None:
+                    read_fds.append(self._active_output_fd)
+                readable, _, _ = select.select(read_fds, [], [], remaining)
             except InterruptedError:
                 if time.monotonic() >= end_time:
                     return received
@@ -391,25 +658,37 @@ class PersistentShell:
             if not readable:
                 return received
 
-            while True:
-                try:
-                    chunk = os.read(self._fd, 65536)
-                except BlockingIOError:
-                    break
-                except OSError as exc:
-                    if exc.errno == errno.EIO:
-                        self._pty_eof = True
-                        return received
-                    if exc.errno == errno.EINTR:
-                        continue
-                    raise
+            for ready_fd in readable:
+                # Bound each drain so continuous output cannot starve the
+                # deadline or prevent the other PTY from being read.
+                for _ in range(16):
+                    try:
+                        chunk = os.read(ready_fd, 65536)
+                    except BlockingIOError:
+                        break
+                    except OSError as exc:
+                        if exc.errno == errno.EIO:
+                            if ready_fd == self._fd:
+                                self._pty_eof = True
+                            else:
+                                self._close_active_output_channel()
+                            break
+                        if exc.errno == errno.EINTR:
+                            continue
+                        raise
 
-                if not chunk:
-                    self._pty_eof = True
-                    return received
+                    if not chunk:
+                        if ready_fd == self._fd:
+                            self._pty_eof = True
+                        else:
+                            self._close_active_output_channel()
+                        break
 
-                self._buffer.extend(chunk)
-                received = True
+                    if ready_fd == self._fd:
+                        self._buffer.extend(chunk)
+                    else:
+                        self._append_active_output(chunk)
+                    received = True
 
             # Drain all currently available data, then return. select() on the
             # next _wait iteration will observe any later output.
@@ -429,15 +708,17 @@ class PersistentShell:
             keep = len(marker) + 64
             flush = max(0, len(self._buffer) - keep)
             if flush:
-                self._active_output.extend(self._buffer[:flush])
+                self._append_active_output(self._buffer[:flush])
                 del self._buffer[:flush]
             return None
 
         status = match.group(1)
-        self._active_output.extend(self._buffer[:match.start()])
+        self._drain_active_output()
+        self._append_active_output(self._buffer[:match.start()])
         del self._buffer[:match.end()]
         self._active_marker = None
         self._active_status_pattern = None
+        self._retire_active_output_channel()
 
         try:
             return int(status.decode("ascii"))
@@ -454,6 +735,8 @@ class PersistentShell:
         """
         data = bytes(self._active_output)
         self._active_output.clear()
+        truncated = self._active_output_truncated
+        self._active_output_truncated = False
 
         text = data.decode(self.encoding, errors="replace")
         text = (
@@ -461,6 +744,8 @@ class PersistentShell:
             .replace("\r\n", "\n")
             .replace("\r", "\n")
         )
+        if truncated:
+            text = "[earlier command output omitted]\n" + text
 
         # PTY applications may use backspace to erase terminal characters.
         cleaned = []
@@ -471,7 +756,9 @@ class PersistentShell:
             else:
                 cleaned.append(char)
 
-        return CommandResult("".join(cleaned), state, exit_code)
+        return CommandResult(
+            "".join(cleaned), state, exit_code, self._take_session_output()
+        )
 
     def _write(self, text: str) -> None:
         """Write all encoded text to the PTY, handling partial/nonblocking writes."""

@@ -15,15 +15,30 @@ command sandbox.
   waits for the service to become healthy. The service binds to loopback
   (`127.0.0.1`). If startup returns an error, report that clearly and do not
   claim the shell task succeeded.
-- A `run_command` quiet-period timeout is not proof that a command finished.
-  Check its state: use `poll_command` to wait for more output, or
-  `send_command_input` when input is needed. A command may be reported as idle
-  while it is still running or waiting silently.
-- Before running a command, consider whether it may take longer than the
-  `run_command` quiet period (for example, builds, tests, and dependency
-  installation). For long-running commands, use `poll_command` to follow the
-  existing command to completion instead of issuing another `run_command`;
-  use `send_command_input` only when the command needs input.
+- A persistent shell session runs at most one foreground command at a time.
+  Calls are serialized, and starting another command while one is active
+  returns HTTP 409; it does not create a concurrent command. Never launch
+  overlapping `run_command` calls in the same session.
+- `run_command`'s `timeout` is the maximum time that call waits, not a command
+  execution limit. Check the returned state: `completed` means the foreground
+  command finished; `running`, `idle`, and `waiting_for_input` can mean it is
+  still active. Use `poll_command` to continue collecting output, or
+  `send_command_input` when it needs input. For long tasks, poll the existing
+  command to completion before submitting the next foreground command.
+- Background jobs started with `&` may continue after their foreground command
+  completes, so a later foreground command can run while those jobs remain
+  active. Their later output is reported separately in `session_output`, not
+  mixed into the next command's `output`; use `poll_command` to collect it.
+  `session_output` retains only the most recent 1 MiB and indicates if older
+  output was omitted. `poll_command` with no active foreground command waits
+  for late session output or until its wait limit expires.
+- Background jobs remain tied to the managed shell lifecycle unless the
+  command explicitly detaches them. `reset_shell` and
+  `stop_persistent_terminal` tear down the shell and signal its process group;
+  jobs may be terminated, while processes that escape cleanup may outlive it.
+  Do not promise that `&` jobs survive reset or shutdown. If the user expects a
+  job to persist beyond that lifecycle, explain the limitation before shutting
+  the shell down rather than implying that the job will persist.
 - If a running process or external condition needs time before it is worth
   checking again, you may use `sleep <seconds>` for a deliberate, bounded
   wait, then resume polling or checking. Do not start `sleep` as a separate
