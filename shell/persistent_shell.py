@@ -93,7 +93,7 @@ class PersistentShell:
         re.IGNORECASE,
     )
 
-    NUM_OF_ALLOWED_ERRORS = 3
+    _NUM_OF_ALLOWED_ERRORS = 3
     
     # A non-blocking PTY write can remain back-pressured. Avoid waiting forever.
     _WRITE_TIMEOUT = 30.0
@@ -223,7 +223,7 @@ class PersistentShell:
             self._ensure_open()
             if self._active_marker is not None:
                 self._num_of_encountered_errors += 1
-                if self._num_of_encountered_errors >= NUM_OF_ALLOWED_ERRORS:
+                if self._num_of_encountered_errors >= _NUM_OF_ALLOWED_ERRORS:
                     self.reset()
                 else:
                     raise ValueError(
