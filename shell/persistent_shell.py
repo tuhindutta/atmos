@@ -93,7 +93,7 @@ class PersistentShell:
         re.IGNORECASE,
     )
 
-    _NUM_OF_ALLOWED_ERRORS = 3
+    _NUM_OF_ALLOWED_ERRORS = 2
     
     # A non-blocking PTY write can remain back-pressured. Avoid waiting forever.
     _WRITE_TIMEOUT = 30.0
