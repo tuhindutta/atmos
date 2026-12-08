@@ -37,7 +37,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 WEB_ROOT = PROJECT_ROOT / "web"
 DEFAULT_DATABASE = PROJECT_ROOT / ".atmos" / "agent_memory.sqlite3"
 HISTORY_LIMIT = 20
-MAX_ERROR_RECOVERIES = 10
+MAX_ERROR_RECOVERIES = 30
 RECURSION_LIMIT = 1000
 logger = logging.getLogger(__name__)
 
