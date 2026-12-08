@@ -12,7 +12,6 @@ PROTOCOL_PROMPTS = (
     "execution_protocol.md",
     "delegation_protocol.md",
     "memory_protocol.md",
-    "long_term_memory.md",
 )
 
 
