@@ -736,19 +736,24 @@ button {
 }
 
 .stop-button {
-  display: inline-flex;
+  display: grid;
+  width: 33px;
   height: 33px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 11px;
+  padding: 0;
+  place-items: center;
   border: 1px solid #a74f5e;
   border-radius: 10px;
   background: #3b202a;
   color: #ffabb5;
   cursor: pointer;
-  font-size: 11px;
-  font-weight: 650;
+  font-size: 0;
   transition: background .15s, border-color .15s, opacity .15s;
+}
+
+.stop-button::before {
+  content: "■";
+  font-size: 13px;
+  line-height: 1;
 }
 
 .stop-button:hover:not(:disabled) {

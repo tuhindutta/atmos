@@ -384,27 +384,28 @@ function setChatBusy(isBusy, stopping = false) {
   messageInput.disabled = isBusy;
   stopButton.hidden = !isBusy;
   stopButton.disabled = stopping;
-  stopButton.innerHTML = stopping
-    ? "Stopping…"
-    : '<span aria-hidden="true">■</span> Stop';
+  stopButton.setAttribute(
+    "aria-label",
+    stopping ? "Stopping current response" : "Stop current response",
+  );
   clearThreadButton.disabled = isBusy && activeThread === activeRequestThread;
 }
 
 stopButton.addEventListener("click", async () => {
   if (!activeRequestId || stopButton.disabled) return;
   stopButton.disabled = true;
-  stopButton.textContent = "Stopping…";
+  stopButton.setAttribute("aria-label", "Stopping current response");
   try {
     const result = await request(
       `/api/chat/${encodeURIComponent(activeRequestId)}/cancel`,
       { method: "POST", body: "{}" },
     );
     if (result.status === "finished" || result.status === "not_active") {
-      stopButton.textContent = "Finishing…";
+      stopButton.setAttribute("aria-label", "Finishing current response");
     }
   } catch (error) {
     stopButton.disabled = false;
-    stopButton.innerHTML = '<span aria-hidden="true">■</span> Stop';
+    stopButton.setAttribute("aria-label", "Stop current response");
     inputHint.textContent = `Could not stop the response: ${error.message}`;
   }
 });

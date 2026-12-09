@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#10131b">
     <title>Atmos Agent</title>
-    <link rel="stylesheet" href="/static/styles.css">
+    <link rel="stylesheet" href="/static/styles.css?v=20261209-icon-stop">
   </head>
   <body>
     <div class="app-shell">
@@ -83,9 +83,7 @@
                     <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-4 0h8"></path>
                   </svg>
                 </button>
-                <button id="stop-button" class="stop-button" type="button" aria-label="Stop current response" hidden>
-                  <span aria-hidden="true">■</span> Stop
-                </button>
+                <button id="stop-button" class="stop-button" type="button" aria-label="Stop current response" hidden></button>
                 <button id="send-button" class="send-button" type="submit" aria-label="Send message">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M5 12h13M12 5l7 7-7 7"></path>
@@ -119,6 +117,6 @@
       <p id="memory-status" class="memory-status" aria-live="polite"></p>
       <div id="memory-list" class="memory-list"></div>
     </dialog>
-    <script src="/static/app.js" defer></script>
+    <script src="/static/app.js?v=20261209-icon-stop" defer></script>
   </body>
 </html>
