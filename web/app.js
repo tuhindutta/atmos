@@ -108,15 +108,52 @@ function formatTraceValue(value) {
 }
 
 function createActivityFeed() {
+  const element = document.createElement("div");
+  element.className = "agent-activity";
+
+  const progress = document.createElement("section");
+  progress.className = "progress-feed";
+  progress.setAttribute("aria-label", "Progress updates");
+  progress.hidden = true;
+  const progressHeader = document.createElement("div");
+  progressHeader.className = "progress-header";
+  const progressLabel = document.createElement("span");
+  progressLabel.className = "progress-label";
+  progressLabel.textContent = "Progress";
+  const progressStatus = document.createElement("span");
+  progressStatus.className = "progress-status";
+  progressStatus.setAttribute("role", "status");
+  progressStatus.textContent = "In progress";
+  progressHeader.append(progressLabel, progressStatus);
+  const progressEntries = document.createElement("div");
+  progressEntries.className = "progress-updates";
+  progressEntries.setAttribute("role", "log");
+  progressEntries.setAttribute("aria-label", "Progress updates");
+  progressEntries.setAttribute("aria-live", "polite");
+  progressEntries.setAttribute("aria-relevant", "additions");
+  progressEntries.setAttribute("aria-atomic", "false");
+  progress.append(progressHeader, progressEntries);
+
   const feed = document.createElement("details");
   feed.className = "activity-feed";
+  feed.hidden = true;
   const summary = document.createElement("summary");
   summary.textContent = "Agent activity";
   const entries = document.createElement("div");
   entries.className = "activity-entries";
   feed.append(summary, entries);
-  messagesElement.append(feed);
-  return { element: feed, entries, runs: new Map() };
+  element.append(progress, feed);
+  messagesElement.append(element);
+  return {
+    element,
+    feed,
+    summary,
+    entries,
+    progress,
+    progressEntries,
+    progressStatus,
+    runs: new Map(),
+  };
 }
 
 function addActivityCard(feed, title, initial = "") {
@@ -130,6 +167,9 @@ function addActivityCard(feed, title, initial = "") {
   body.textContent = initial;
   card.append(heading, body);
   feed.entries.append(card);
+  feed.feed.hidden = false;
+  const count = feed.entries.children.length;
+  feed.summary.textContent = `Agent activity · ${count} ${count === 1 ? "event" : "events"}`;
   conversation.scrollTop = conversation.scrollHeight;
   return { card, body };
 }
@@ -190,8 +230,18 @@ function renderTraceEvent(feed, event) {
     return;
   }
   if (event.type === "progress") {
-    const entry = addActivityCard(feed, "Progress", event.message);
-    entry.card.classList.add("progress-card");
+    const update = document.createElement("div");
+    update.className = "progress-update";
+    const marker = document.createElement("span");
+    marker.className = "progress-marker";
+    marker.setAttribute("aria-hidden", "true");
+    const message = document.createElement("p");
+    message.className = "progress-message";
+    message.textContent = event.message;
+    update.append(marker, message);
+    feed.progressEntries.append(update);
+    feed.progress.hidden = false;
+    conversation.scrollTop = conversation.scrollHeight;
     return;
   }
   if (event.type === "custom") {
@@ -437,23 +487,31 @@ chatForm.addEventListener("submit", async (event) => {
     });
     pending.remove();
     if (result.cancelled) {
+      activity.progressStatus.textContent = "Stopped";
       if (activity.entries.children.length) {
-        activity.element.querySelector("summary").textContent = "Agent activity · stopped";
+        activity.summary.textContent = `Agent activity · ${activity.entries.children.length} events · stopped`;
         for (const title of activity.element.querySelectorAll(".activity-title")) {
           title.textContent = title.textContent.replace(" · running", " · stopped");
         }
-      } else {
+      }
+      if (!activity.entries.children.length && !activity.progressEntries.children.length) {
         activity.element.remove();
       }
       if (activeThread === threadId) addMessage("assistant", "Stopped.");
     } else {
-      if (!activity.entries.children.length) activity.element.remove();
+      activity.progressStatus.textContent = "Complete";
+      if (!activity.entries.children.length && !activity.progressEntries.children.length) {
+        activity.element.remove();
+      }
       if (activeThread === threadId) addMessage("assistant", result.answer, { html: result.html });
       await loadThreads();
     }
   } catch (error) {
     pending.remove();
-    if (!activity.entries.children.length) activity.element.remove();
+    activity.progressStatus.textContent = "Interrupted";
+    if (!activity.entries.children.length && !activity.progressEntries.children.length) {
+      activity.element.remove();
+    }
     if (activeThread === threadId) addMessage("assistant", error.message, { error: true });
   } finally {
     if (activeRequestId === requestId) {
