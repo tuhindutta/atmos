@@ -49,10 +49,11 @@ def sub_agent(model: str | BaseChatModel, python_runtime: str = "./.venv/bin/pyt
             startup_timeout=startup_timeout,
         )
         resource_tools = create_atmos_resource_tools(ATMOS_DIRECTORY)
+        query_image_tools = create_query_image_tool(model)
 
         agent = create_agent(
             model=model,
-            tools=[*shell_tools, *resource_tools, *create_query_image_tool(model)],
+            tools=[*shell_tools, *resource_tools, *query_image_tools],
             name="Atmos",
             system_prompt=append_execution_protocol(system_prompt),
         )

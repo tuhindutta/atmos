@@ -49,6 +49,7 @@ def create_master_agent(
             startup_timeout=startup_timeout,
         )
     resource_tools = create_atmos_resource_tools(ATMOS_DIRECTORY)
+    query_image_tools = create_query_image_tool(model)
 
     system_prompt = load_master_agent_prompt()
 
@@ -60,7 +61,7 @@ def create_master_agent(
             sub_agent(model, python_runtime),
             *memory_tools,
             *additional_tools,
-            *create_query_image_tool(model)
+            *query_image_tools
         ],
         name="Atmos",
         system_prompt=system_prompt,
