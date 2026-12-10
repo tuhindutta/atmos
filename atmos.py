@@ -7,6 +7,8 @@ import asyncio
 import json
 import logging
 import os
+import tempfile
+import threading
 import uuid
 from contextvars import ContextVar
 from contextlib import asynccontextmanager
@@ -39,7 +41,46 @@ DEFAULT_DATABASE = PROJECT_ROOT / ".atmos" / "agent_memory.sqlite3"
 HISTORY_LIMIT = 20
 MAX_ERROR_RECOVERIES = 30
 RECURSION_LIMIT = 1000
+MAX_AUDIO_BYTES = 100 * 1024 * 1024
 logger = logging.getLogger(__name__)
+_transcription_model: Any | None = None
+_transcription_model_lock = threading.Lock()
+
+
+def get_transcription_model() -> Any:
+    """Load the compact local English Whisper model on first dictation."""
+    global _transcription_model
+    if _transcription_model is None:
+        with _transcription_model_lock:
+            if _transcription_model is None:
+                # PyAV 19 removed this keyword, while some faster-whisper
+                # versions still pass it to av.open(). Keep the source app's
+                # compatibility shim, but only load it when dictation is used.
+                import av
+
+                original_av_open = av.open
+                if not getattr(original_av_open, "_atmos_compatible", False):
+                    def compatible_av_open(*args: Any, **kwargs: Any) -> Any:
+                        kwargs.pop("metadata_errors", None)
+                        return original_av_open(*args, **kwargs)
+
+                    compatible_av_open._atmos_compatible = True  # type: ignore[attr-defined]
+                    av.open = compatible_av_open
+
+                from faster_whisper import WhisperModel
+
+                _transcription_model = WhisperModel(
+                    "base.en", device="cpu", compute_type="int8"
+                )
+    return _transcription_model
+
+
+def transcribe_recording(path: Path) -> str:
+    model = get_transcription_model()
+    segments, _ = model.transcribe(
+        str(path), language="en", beam_size=5, vad_filter=True
+    )
+    return " ".join(segment.text.strip() for segment in segments).strip()
 
 
 MARKDOWN = MarkdownIt("commonmark", {"html": False, "breaks": True}).enable(
@@ -374,6 +415,72 @@ def create_app(database_path: Path = DEFAULT_DATABASE) -> FastAPI:
     @app.get("/api/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.post("/api/transcribe")
+    async def transcribe_audio(request: Request) -> dict[str, str]:
+        media_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
+        suffixes = {
+            "audio/webm": ".webm",
+            "audio/ogg": ".ogg",
+            "audio/mp4": ".mp4",
+            "audio/x-m4a": ".m4a",
+            "audio/wav": ".wav",
+            "audio/x-wav": ".wav",
+            "audio/mpeg": ".mp3",
+            "audio/flac": ".flac",
+        }
+        suffix = suffixes.get(media_type)
+        if suffix is None:
+            raise HTTPException(
+                status_code=415, detail="Unsupported audio format for transcription."
+            )
+
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                if int(content_length) > MAX_AUDIO_BYTES:
+                    raise HTTPException(
+                        status_code=413, detail="Recording is too large (100 MB maximum)."
+                    )
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid audio request.")
+
+        temp_path: Path | None = None
+        try:
+            total_bytes = 0
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as audio_file:
+                temp_path = Path(audio_file.name)
+                async for chunk in request.stream():
+                    total_bytes += len(chunk)
+                    if total_bytes > MAX_AUDIO_BYTES:
+                        raise HTTPException(
+                            status_code=413,
+                            detail="Recording is too large (100 MB maximum).",
+                        )
+                    audio_file.write(chunk)
+
+            if total_bytes == 0:
+                raise HTTPException(status_code=400, detail="No audio recording was received.")
+
+            text = await asyncio.to_thread(transcribe_recording, temp_path)
+            return {"text": text}
+        except HTTPException:
+            raise
+        except Exception:
+            logger.exception("Local audio transcription failed")
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Local transcription is unavailable. Install the project requirements "
+                    "and retry; the first use downloads the Whisper model."
+                ),
+            )
+        finally:
+            if temp_path is not None:
+                try:
+                    temp_path.unlink(missing_ok=True)
+                except OSError:
+                    logger.warning("Could not remove temporary audio recording")
 
     @app.get("/api/threads")
     async def list_threads(

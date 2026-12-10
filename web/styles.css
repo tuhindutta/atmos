@@ -868,6 +868,13 @@ button {
   opacity: .42;
 }
 
+.voice-button.transcribing {
+  border-color: #7360a9;
+  background: #302944;
+  color: #d2c3ff;
+  cursor: wait;
+}
+
 .voice-button svg {
   width: 18px;
   height: 18px;

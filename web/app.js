@@ -27,9 +27,17 @@ let activeRequestId = "";
 let activeRequestThread = "";
 let threadSearchTimer;
 let memorySearchTimer;
-let speechRecognition = null;
-let listening = false;
-let speechBaseText = "";
+let mediaRecorder = null;
+let audioStream = null;
+let audioChunks = [];
+let recording = false;
+let startingRecording = false;
+let transcribing = false;
+let recordingFailed = false;
+let voiceStatusHint = "";
+const voiceSupported = Boolean(
+  navigator.mediaDevices?.getUserMedia && window.MediaRecorder,
+);
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
@@ -439,6 +447,7 @@ function setChatBusy(isBusy, stopping = false) {
     stopping ? "Stopping current response" : "Stop current response",
   );
   clearThreadButton.disabled = isBusy && activeThread === activeRequestThread;
+  updateVoiceControls();
 }
 
 stopButton.addEventListener("click", async () => {
@@ -462,7 +471,11 @@ stopButton.addEventListener("click", async () => {
 
 chatForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (listening) speechRecognition?.stop();
+  if (startingRecording || transcribing) return;
+  if (recording) {
+    stopVoiceRecording();
+    return;
+  }
   const message = messageInput.value.trim();
   if (!message || busy) return;
 
@@ -535,66 +548,161 @@ messageInput.addEventListener("keydown", (event) => {
   }
 });
 
-function setListening(active, hint = "") {
-  listening = active;
-  voiceButton.classList.toggle("listening", active);
-  voiceButton.setAttribute("aria-label", active ? "Stop voice dictation" : "Start voice dictation");
-  voiceButton.title = active ? "Stop voice dictation" : "Start voice dictation";
-  inputHint.textContent = hint || (active
-    ? "Listening… Speak now, then tap the microphone to stop."
-    : "Enter to send · Shift + Enter for a new line");
+function updateVoiceControls() {
+  const busyWithVoice = startingRecording || transcribing;
+  voiceButton.disabled = !voiceSupported || busy || busyWithVoice;
+  sendButton.disabled = busy || busyWithVoice || recording;
+  voiceButton.classList.toggle("listening", recording || startingRecording);
+  voiceButton.classList.toggle("transcribing", transcribing);
+  voiceButton.setAttribute(
+    "aria-label",
+    recording ? "Stop recording and transcribe" : "Start voice recording",
+  );
+  voiceButton.title = recording
+    ? "Stop recording and transcribe"
+    : transcribing
+      ? "Transcribing locally"
+      : "Record a voice prompt";
+
+  if (!voiceSupported) {
+    inputHint.textContent = "Voice recording is unavailable in this browser. Enter to send · Shift + Enter for a new line";
+  } else if (startingRecording) {
+    inputHint.textContent = "Requesting microphone access…";
+  } else if (recording) {
+    inputHint.textContent = "Recording… Click the microphone again to transcribe.";
+  } else if (transcribing) {
+    inputHint.textContent = "Transcribing locally… first use may download the model.";
+  } else {
+    inputHint.textContent = voiceStatusHint || "Enter to send · Shift + Enter for a new line · Mic to dictate";
+  }
 }
 
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (SpeechRecognition) {
-  speechRecognition = new SpeechRecognition();
-  speechRecognition.lang = navigator.language || "en-US";
-  speechRecognition.continuous = true;
-  speechRecognition.interimResults = true;
+function stopAudioTracks() {
+  if (audioStream) {
+    audioStream.getTracks().forEach((track) => track.stop());
+    audioStream = null;
+  }
+}
 
-  speechRecognition.onstart = () => setListening(true);
-  speechRecognition.onresult = (event) => {
-    let finalText = "";
-    let interimText = "";
-    for (let index = 0; index < event.results.length; index += 1) {
-      const transcript = event.results[index][0].transcript;
-      if (event.results[index].isFinal) finalText += transcript;
-      else interimText += transcript;
+function stopVoiceRecording() {
+  if (mediaRecorder && mediaRecorder.state !== "inactive") {
+    voiceStatusHint = "Preparing recording…";
+    inputHint.textContent = voiceStatusHint;
+    mediaRecorder.stop();
+  }
+}
+
+async function transcribeVoiceRecording(blob) {
+  transcribing = true;
+  updateVoiceControls();
+  try {
+    const contentType = blob.type || "audio/webm";
+    const response = await fetch("/api/transcribe", {
+      method: "POST",
+      headers: { "Content-Type": contentType },
+      body: blob,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.detail || `Transcription failed (${response.status}).`);
     }
-    const prefix = speechBaseText.trim()
-      ? `${speechBaseText.trimEnd()}${finalText || interimText ? " " : ""}`
-      : "";
-    messageInput.value = `${prefix}${finalText}${interimText}`;
-    messageInput.dispatchEvent(new Event("input", { bubbles: true }));
-  };
-  speechRecognition.onerror = (event) => {
-    const messages = {
-      "not-allowed": "Microphone access was denied. Allow microphone access and try again.",
-      "no-speech": "No speech detected. Tap the microphone to try again.",
-      "audio-capture": "No microphone was found. Check your audio device.",
-      "network": "Speech recognition needs a network connection in this browser.",
-    };
-    setListening(false, messages[event.error] || `Voice dictation error: ${event.error}.`);
-  };
-  speechRecognition.onend = () => setListening(false);
 
+    const recognized = typeof data.text === "string" ? data.text.trim() : "";
+    const base = messageInput.value.trimEnd();
+    const separator = base && recognized ? " " : "";
+    const available = Math.max(0, 20000 - base.length - separator.length);
+    messageInput.value = `${base}${separator}${recognized.slice(0, available)}`;
+    messageInput.dispatchEvent(new Event("input", { bubbles: true }));
+    messageInput.focus();
+    voiceStatusHint = recognized
+      ? (recognized.length > available
+        ? "Transcription ready (text limit reached). Edit it or press Enter to send."
+        : "Transcription ready — edit it or press Enter to send.")
+      : "No speech was detected. Try recording again.";
+  } catch (error) {
+    voiceStatusHint = error.message;
+  } finally {
+    transcribing = false;
+    mediaRecorder = null;
+    audioChunks = [];
+    updateVoiceControls();
+  }
+}
+
+async function startVoiceRecording() {
+  if (!voiceSupported || busy || startingRecording || transcribing) return;
+  voiceStatusHint = "";
+  startingRecording = true;
+  updateVoiceControls();
+
+  try {
+    audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunks = [];
+    recordingFailed = false;
+    const mimeType = [
+      "audio/webm;codecs=opus",
+      "audio/ogg;codecs=opus",
+      "audio/mp4",
+      "audio/webm",
+    ].find((type) => window.MediaRecorder.isTypeSupported(type));
+    mediaRecorder = new MediaRecorder(
+      audioStream,
+      mimeType ? { mimeType } : undefined,
+    );
+    mediaRecorder.ondataavailable = (event) => {
+      if (event.data.size) audioChunks.push(event.data);
+    };
+    mediaRecorder.onerror = () => {
+      recordingFailed = true;
+      voiceStatusHint = "The browser could not record audio. Check your microphone and retry.";
+      stopAudioTracks();
+    };
+    mediaRecorder.onstop = () => {
+      const contentType = mediaRecorder?.mimeType || audioChunks[0]?.type || "audio/webm";
+      const blob = new Blob(audioChunks, { type: contentType });
+      recording = false;
+      stopAudioTracks();
+      updateVoiceControls();
+      if (recordingFailed) {
+        audioChunks = [];
+        mediaRecorder = null;
+        return;
+      }
+      if (!blob.size) {
+        voiceStatusHint = "No audio was captured. Check your microphone and try again.";
+        updateVoiceControls();
+        return;
+      }
+      void transcribeVoiceRecording(blob);
+    };
+    mediaRecorder.start();
+    recording = true;
+    voiceStatusHint = "";
+  } catch (error) {
+    stopAudioTracks();
+    recording = false;
+    const message = error.name === "NotAllowedError"
+      ? "Microphone access was denied. Allow access in your browser settings and retry."
+      : `Could not start recording: ${error.message || error}`;
+    voiceStatusHint = message;
+  } finally {
+    startingRecording = false;
+    updateVoiceControls();
+  }
+}
+
+if (voiceSupported) {
   voiceButton.addEventListener("click", () => {
-    if (listening) {
-      speechRecognition.stop();
+    if (recording) {
+      stopVoiceRecording();
       return;
     }
-    speechBaseText = messageInput.value;
-    try {
-      speechRecognition.start();
-    } catch (_error) {
-      setListening(false, "Could not start voice dictation. Please try again.");
-    }
+    void startVoiceRecording();
   });
 } else {
-  voiceButton.disabled = true;
-  voiceButton.title = "Voice dictation is not supported by this browser";
-  inputHint.textContent = "Voice dictation is unavailable in this browser. Enter to send · Shift + Enter for a new line";
+  voiceButton.title = "Voice recording is not supported by this browser";
 }
+updateVoiceControls();
 
 newChatButton.addEventListener("click", startNewConversation);
 

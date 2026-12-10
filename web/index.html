@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#10131b">
     <title>Atmos Agent</title>
-    <link rel="stylesheet" href="/static/styles.css?v=20261209-activity-progress">
+    <link rel="stylesheet" href="/static/styles.css?v=20261210-local-whisper">
   </head>
   <body>
     <div class="app-shell">
@@ -75,9 +75,9 @@
               required
             ></textarea>
             <div class="composer-controls">
-              <span id="input-hint" class="input-hint" aria-live="polite">Enter to send · Shift + Enter for a new line</span>
+              <span id="input-hint" class="input-hint" aria-live="polite">Enter to send · Shift + Enter for a new line · Mic to dictate</span>
               <div class="composer-actions">
-                <button id="voice-button" class="voice-button" type="button" aria-label="Start voice dictation" title="Start voice dictation">
+                <button id="voice-button" class="voice-button" type="button" aria-label="Start voice recording" title="Record a voice prompt">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <rect x="9" y="3" width="6" height="12" rx="3"></rect>
                     <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-4 0h8"></path>
@@ -117,6 +117,6 @@
       <p id="memory-status" class="memory-status" aria-live="polite"></p>
       <div id="memory-list" class="memory-list"></div>
     </dialog>
-    <script src="/static/app.js?v=20261209-activity-progress" defer></script>
+    <script src="/static/app.js?v=20261210-local-whisper" defer></script>
   </body>
 </html>
