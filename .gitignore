@@ -13,6 +13,8 @@
 !.atmos/skills/mcp/**
 !.atmos/skills/evolution/
 !.atmos/skills/evolution/**
+!.atmos/skills/image-generation/
+!.atmos/skills/image-generation/**
 *.ipynb
 archieved
 
