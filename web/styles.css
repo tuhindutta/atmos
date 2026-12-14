@@ -263,19 +263,26 @@ button {
   gap: 12px;
 }
 
-.memory-button {
-  padding: 6px 9px;
-  border: 1px solid #394345;
-  border-radius: 7px;
-  background: #1d2629;
-  color: #c4dad4;
-  cursor: pointer;
-  font-size: 11px;
+.working-indicator[hidden] {
+  display: none;
 }
 
-.memory-button:hover {
-  border-color: #547f76;
-  background: #293638;
+.working-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #a9c4bd;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.working-spinner {
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid #435b55;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: working-spin .8s linear infinite;
 }
 
 .clear-thread {
@@ -374,7 +381,7 @@ button {
 
 .messages {
   display: flex;
-  width: min(790px, calc(100% - 40px));
+  width: min(1080px, calc(100% - 40px));
   flex-direction: column;
   gap: 25px;
   margin: 0 auto;
@@ -730,7 +737,7 @@ button {
 }
 
 .composer-area {
-  width: min(790px, calc(100% - 40px));
+  width: min(1080px, calc(100% - 40px));
   margin: 0 auto;
   padding: 12px 0 16px;
 }
@@ -1070,9 +1077,19 @@ button {
   50% { box-shadow: 0 0 0 4px #e8798a26; }
 }
 
+@keyframes working-spin {
+  to { transform: rotate(360deg); }
+}
+
 @keyframes pulse {
   0%, 60%, 100% { opacity: .35; transform: translateY(0); }
   30% { opacity: 1; transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .working-spinner {
+    animation: none;
+  }
 }
 
 @media (max-width: 700px) {

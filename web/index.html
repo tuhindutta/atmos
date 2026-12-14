@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#12181c">
     <title>Atmos Agent</title>
-    <link rel="stylesheet" href="/static/styles.css?v=20261214-calm-slate-theme">
+    <link rel="stylesheet" href="/static/styles.css?v=20261214-wider-chat-working-status">
   </head>
   <body>
     <div class="app-shell">
@@ -44,7 +44,10 @@
           </div>
           <div id="active-thread-label" class="active-thread-label">New conversation</div>
           <div class="topbar-actions">
-            <button id="manage-memories" class="memory-button" type="button">Memories</button>
+            <div id="working-indicator" class="working-indicator" role="status" aria-live="polite" hidden>
+              <span class="working-spinner" aria-hidden="true"></span>
+              <span>Working</span>
+            </div>
             <button id="clear-thread" class="clear-thread" type="button">Clear</button>
             <div class="model-badge"><span aria-hidden="true">✦</span> AI Agent</div>
           </div>
@@ -117,6 +120,6 @@
       <p id="memory-status" class="memory-status" aria-live="polite"></p>
       <div id="memory-list" class="memory-list"></div>
     </dialog>
-    <script src="/static/app.js?v=20261214-activity-feed-scroll" defer></script>
+    <script src="/static/app.js?v=20261214-working-status" defer></script>
   </body>
 </html>

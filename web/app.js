@@ -11,8 +11,8 @@ const stopButton = document.querySelector("#stop-button");
 const clearThreadButton = document.querySelector("#clear-thread");
 const voiceButton = document.querySelector("#voice-button");
 const inputHint = document.querySelector("#input-hint");
+const workingIndicator = document.querySelector("#working-indicator");
 const newChatButton = document.querySelector("#new-chat");
-const manageMemoriesButton = document.querySelector("#manage-memories");
 const memoryDialog = document.querySelector("#memory-dialog");
 const memorySearch = document.querySelector("#memory-search");
 const memoryForm = document.querySelector("#memory-add-form");
@@ -461,6 +461,7 @@ function startNewConversation() {
 
 function setChatBusy(isBusy, stopping = false) {
   busy = isBusy;
+  workingIndicator.hidden = !isBusy;
   sendButton.disabled = isBusy;
   messageInput.disabled = isBusy;
   stopButton.hidden = !isBusy;
@@ -735,11 +736,6 @@ threadSearch.addEventListener("input", () => {
     () => loadThreads(threadSearch.value.trim()),
     180,
   );
-});
-
-manageMemoriesButton.addEventListener("click", () => {
-  memoryDialog.showModal();
-  loadMemories();
 });
 
 document.querySelector("#close-memories").addEventListener("click", () => {
