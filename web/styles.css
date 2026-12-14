@@ -1,16 +1,16 @@
 :root {
   color-scheme: dark;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #e8eaf0;
-  background: #10131b;
+  color: #e5e9e8;
+  background: #12181c;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --surface: #151923;
-  --surface-raised: #1b202c;
-  --border: #282e3b;
-  --muted: #9299aa;
-  --accent: #a78bfa;
-  --accent-strong: #8b6cf0;
+  --surface: #182024;
+  --surface-raised: #20292d;
+  --border: #303a3d;
+  --muted: #99a7a7;
+  --accent: #82b9ad;
+  --accent-strong: #669d91;
 }
 
 * {
@@ -45,7 +45,7 @@ button {
   flex-direction: column;
   padding: 24px 16px 14px;
   border-right: 1px solid var(--border);
-  background: #131720;
+  background: #151c20;
 }
 
 .brand {
@@ -61,8 +61,8 @@ button {
   flex: 0 0 auto;
   place-items: center;
   color: #fff;
-  background: linear-gradient(145deg, #c0aaff, #7955dd);
-  box-shadow: 0 5px 20px #845ce733;
+  background: linear-gradient(145deg, #43796f, #35645d);
+  box-shadow: 0 5px 20px #6ba99b33;
 }
 
 .brand-mark {
@@ -91,17 +91,17 @@ button {
   justify-content: center;
   gap: 9px;
   min-height: 42px;
-  border: 1px solid #3a334e;
+  border: 1px solid #3a4c4c;
   border-radius: 10px;
-  background: #1b1b2a;
-  color: #ddd3ff;
+  background: #1d2729;
+  color: #d6e4e0;
   cursor: pointer;
   transition: background .15s, border-color .15s;
 }
 
 .new-chat:hover {
-  border-color: #7661aa;
-  background: #242033;
+  border-color: #6d9a90;
+  background: #293638;
 }
 
 .new-chat span {
@@ -111,7 +111,7 @@ button {
 
 .section-label {
   margin: 30px 8px 10px;
-  color: #747d90;
+  color: #829190;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .11em;
@@ -121,11 +121,11 @@ button {
 .memory-search,
 .memory-add-form textarea {
   width: 100%;
-  border: 1px solid #2e3442;
+  border: 1px solid #354044;
   border-radius: 8px;
   outline: 0;
-  background: #171c26;
-  color: #e8eaf0;
+  background: #1b2428;
+  color: #e5e9e8;
 }
 
 .thread-search {
@@ -137,13 +137,13 @@ button {
 .thread-search:focus,
 .memory-search:focus,
 .memory-add-form textarea:focus {
-  border-color: #62527f;
+  border-color: #547f76;
 }
 
 .thread-search::placeholder,
 .memory-search::placeholder,
 .memory-add-form textarea::placeholder {
-  color: #737b8c;
+  color: #818f8e;
 }
 
 .thread-list {
@@ -163,31 +163,31 @@ button {
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
-  color: #aeb4c2;
+  color: #b2bfbd;
   cursor: pointer;
   text-align: left;
 }
 
 .thread-item:hover,
 .thread-item.active {
-  background: #1c212c;
-  color: #f0eff7;
+  background: #202a2d;
+  color: #edf0ef;
 }
 
 .thread-item.active {
-  border-color: #292e3c;
+  border-color: #303a3d;
 }
 
 .empty-threads {
   padding: 8px;
-  color: #747d90;
+  color: #829190;
   font-size: 11px;
   line-height: 1.5;
 }
 
 .thread-icon {
   flex: 0 0 auto;
-  color: #8e82ad;
+  color: #93aaa4;
   font-size: 14px;
 }
 
@@ -236,8 +236,8 @@ button {
   flex-direction: column;
   min-width: 0;
   background:
-    radial-gradient(ellipse at 50% 20%, #28203933 0, transparent 48%),
-    #10131b;
+    radial-gradient(ellipse at 50% 20%, #20352f22 0, transparent 48%),
+    #12181c;
 }
 
 .topbar {
@@ -251,7 +251,7 @@ button {
 
 .active-thread-label {
   overflow: hidden;
-  color: #b7bdca;
+  color: #bdc8c6;
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -265,17 +265,17 @@ button {
 
 .memory-button {
   padding: 6px 9px;
-  border: 1px solid #343044;
+  border: 1px solid #394345;
   border-radius: 7px;
-  background: #1c1926;
-  color: #c3b0ff;
+  background: #1d2629;
+  color: #c4dad4;
   cursor: pointer;
   font-size: 11px;
 }
 
 .memory-button:hover {
-  border-color: #62527f;
-  background: #242033;
+  border-color: #547f76;
+  background: #293638;
 }
 
 .clear-thread {
@@ -289,7 +289,7 @@ button {
 }
 
 .clear-thread:hover {
-  border-color: #3a303c;
+  border-color: #3c4241;
   background: #211b27;
   color: #e7b5c2;
 }
@@ -299,15 +299,15 @@ button {
   align-items: center;
   gap: 7px;
   padding: 6px 10px;
-  border: 1px solid #302944;
+  border: 1px solid #2e3c3e;
   border-radius: 20px;
-  background: #1c1926;
-  color: #c3b0ff;
+  background: #1d2629;
+  color: #c4dad4;
   font-size: 11px;
 }
 
 .model-badge span {
-  color: #d3bfff;
+  color: #c3dcd5;
 }
 
 .mobile-brand {
@@ -350,7 +350,7 @@ button {
 
 .eyebrow {
   margin: 0 0 11px;
-  color: #a88df0;
+  color: #83b9ac;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .16em;
@@ -358,7 +358,7 @@ button {
 
 .welcome h1 {
   margin: 0;
-  color: #f0eff5;
+  color: #edf0ef;
   font-size: clamp(25px, 4vw, 34px);
   font-weight: 560;
   letter-spacing: -.035em;
@@ -398,10 +398,10 @@ button {
   width: 29px;
   height: 29px;
   place-items: center;
-  border: 1px solid #343141;
+  border: 1px solid #394244;
   border-radius: 10px;
-  background: #211e2c;
-  color: #c1aaff;
+  background: #222b2e;
+  color: #bdd8d0;
   font-size: 12px;
   font-weight: 700;
 }
@@ -417,7 +417,7 @@ button {
   padding: 10px 13px;
   border: 1px solid #292e3b;
   border-radius: 4px 13px 13px;
-  background: #191e29;
+  background: #1e272b;
   color: #d9dce5;
   font-size: 13px;
   line-height: 1.7;
@@ -426,10 +426,10 @@ button {
 }
 
 .message.user .message-content {
-  border-color: #3a3150;
+  border-color: #3b4b4b;
   border-radius: 13px 4px 13px 13px;
-  background: #242033;
-  color: #eee9fb;
+  background: #293638;
+  color: #e4ebe9;
   white-space: pre-wrap;
 }
 
@@ -452,7 +452,7 @@ button {
 .markdown-body h5,
 .markdown-body h6 {
   margin: 1.05em 0 .45em;
-  color: #f0eff5;
+  color: #edf0ef;
   line-height: 1.3;
 }
 
@@ -476,8 +476,8 @@ button {
 .markdown-body blockquote {
   margin: .7em 0;
   padding: .15em .9em;
-  border-left: 3px solid #736194;
-  color: #b7b1c7;
+  border-left: 3px solid #718982;
+  color: #bfcac7;
 }
 
 .markdown-body table {
@@ -492,19 +492,19 @@ button {
 .markdown-body th,
 .markdown-body td {
   padding: 6px 9px;
-  border: 1px solid #3a4050;
+  border: 1px solid #414b4d;
   text-align: left;
   vertical-align: top;
 }
 
 .markdown-body th {
-  background: #222636;
-  color: #eee9fb;
+  background: #242e32;
+  color: #e4ebe9;
   font-weight: 650;
 }
 
 .markdown-body tr:nth-child(even) td {
-  background: #1c212c;
+  background: #202a2d;
 }
 
 .markdown-body pre {
@@ -512,7 +512,7 @@ button {
   margin: .75em 0;
   overflow: auto;
   padding: 11px 12px;
-  border: 1px solid #333949;
+  border: 1px solid #384246;
   border-radius: 8px;
   background: #10141c;
   white-space: pre;
@@ -521,8 +521,8 @@ button {
 .markdown-body code {
   padding: .12em .35em;
   border-radius: 4px;
-  background: #272a38;
-  color: #d8caff;
+  background: #2a3336;
+  color: #d3e3df;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: .92em;
 }
@@ -535,7 +535,7 @@ button {
 }
 
 .markdown-body a {
-  color: #b9a2ff;
+  color: #bad9d0;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -544,7 +544,7 @@ button {
   height: 1px;
   margin: 1em 0;
   border: 0;
-  background: #343a48;
+  background: #394347;
 }
 
 .message.error .message-content {
@@ -568,10 +568,10 @@ button {
 
 .progress-feed {
   padding: 10px 13px;
-  border: 1px solid #302a43;
-  border-left: 2px solid #a98af5;
+  border: 1px solid #303a3d;
+  border-left: 2px solid #82b9ad;
   border-radius: 10px;
-  background: linear-gradient(110deg, #1b1a27, #171b25 72%);
+  background: linear-gradient(110deg, #1c2528, #192125 72%);
   color: #c6c4d0;
 }
 
@@ -583,14 +583,14 @@ button {
 }
 
 .progress-label {
-  color: #d4c8f5;
+  color: #d5e2df;
   font-size: 11px;
   font-weight: 650;
   letter-spacing: .01em;
 }
 
 .progress-status {
-  color: #8d93a3;
+  color: #929e9d;
   font-size: 10px;
 }
 
@@ -612,13 +612,13 @@ button {
   height: 6px;
   margin-top: 5px;
   border-radius: 50%;
-  background: #a98af5;
-  box-shadow: 0 0 10px #a98af566;
+  background: #82b9ad;
+  box-shadow: 0 0 10px #82b9ad55;
 }
 
 .progress-message {
   margin: 0;
-  color: #b8bdca;
+  color: #bdc8c6;
   font-size: 11px;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -626,10 +626,10 @@ button {
 
 .activity-feed {
   width: 100%;
-  border: 1px solid #2b3040;
+  border: 1px solid #333d40;
   border-radius: 10px;
-  background: #141923;
-  color: #b7bdca;
+  background: #171e22;
+  color: #bdc8c6;
 }
 
 .activity-feed > summary {
@@ -642,32 +642,35 @@ button {
 }
 
 .activity-feed > summary:hover {
-  color: #d4c8f5;
+  color: #d5e2df;
 }
 
 .activity-feed > summary:focus-visible {
-  outline: 2px solid #8f78ca;
+  outline: 2px solid #7da89e;
   outline-offset: -3px;
   border-radius: 9px;
 }
 
 .activity-entries {
   display: grid;
+  max-height: min(400px, 50vh);
   gap: 7px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0 9px 9px;
 }
 
 .activity-card {
   overflow: hidden;
-  border: 1px solid #292f3d;
+  border: 1px solid #303a3e;
   border-radius: 8px;
-  background: #191e29;
+  background: #1e272b;
 }
 
 .activity-title {
   padding: 7px 9px;
-  border-bottom: 1px solid #292f3d;
-  color: #b8accf;
+  border-bottom: 1px solid #303a3e;
+  color: #bdcbc8;
   font-size: 10px;
   font-weight: 650;
 }
@@ -714,7 +717,7 @@ button {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: #b9a2f9;
+  background: #bbd8d1;
   animation: pulse 1s infinite ease-in-out;
 }
 
@@ -734,16 +737,16 @@ button {
 
 .composer {
   padding: 10px 11px 9px 16px;
-  border: 1px solid #343947;
+  border: 1px solid #394347;
   border-radius: 15px;
-  background: #191e28;
+  background: #1e272b;
   box-shadow: 0 12px 35px #00000020;
   transition: border-color .15s, box-shadow .15s;
 }
 
 .composer:focus-within {
-  border-color: #62527f;
-  box-shadow: 0 0 0 3px #9d7df012, 0 12px 35px #00000020;
+  border-color: #547f76;
+  box-shadow: 0 0 0 3px #82b9ad12, 0 12px 35px #00000020;
 }
 
 .composer textarea {
@@ -761,7 +764,7 @@ button {
 }
 
 .composer textarea::placeholder {
-  color: #737b8c;
+  color: #818f8e;
 }
 
 .composer-controls {
@@ -793,7 +796,7 @@ button {
   place-items: center;
   border: 0;
   border-radius: 10px;
-  background: linear-gradient(145deg, #ac91f6, #7958dc);
+  background: linear-gradient(145deg, #43796f, #35645d);
   color: white;
   cursor: pointer;
   transition: opacity .15s, transform .15s;
@@ -838,10 +841,10 @@ button {
   width: 33px;
   height: 33px;
   place-items: center;
-  border: 1px solid #343947;
+  border: 1px solid #394347;
   border-radius: 10px;
   background: #202532;
-  color: #b9a9e8;
+  color: #bfd5d0;
   cursor: pointer;
   transition: background .15s, border-color .15s, color .15s, transform .15s;
 }
@@ -852,8 +855,8 @@ button {
 }
 
 .voice-button:hover:not(:disabled) {
-  border-color: #62527f;
-  background: #292536;
+  border-color: #547f76;
+  background: #303a3d;
 }
 
 .voice-button.listening {
@@ -869,9 +872,9 @@ button {
 }
 
 .voice-button.transcribing {
-  border-color: #7360a9;
-  background: #302944;
-  color: #d2c3ff;
+  border-color: #789b94;
+  background: #2e3c3e;
+  color: #cbdfd9;
   cursor: wait;
 }
 
@@ -910,10 +913,10 @@ button {
   max-height: min(86vh, 760px);
   padding: 22px;
   overflow: auto;
-  border: 1px solid #373d4c;
+  border: 1px solid #3c4649;
   border-radius: 16px;
-  background: #151923;
-  color: #e8eaf0;
+  background: #182024;
+  color: #e5e9e8;
   box-shadow: 0 24px 80px #0009;
 }
 
@@ -941,17 +944,17 @@ button {
 .dialog-close {
   width: 32px;
   height: 32px;
-  border: 1px solid #333949;
+  border: 1px solid #384246;
   border-radius: 9px;
-  background: #1c212c;
-  color: #b7bdca;
+  background: #202a2d;
+  color: #bdc8c6;
   cursor: pointer;
   font-size: 21px;
 }
 
 .memory-description {
   margin: 9px 0 17px;
-  color: #9299aa;
+  color: #99a7a7;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -966,9 +969,9 @@ button {
   gap: 8px;
   margin-top: 16px;
   padding: 13px;
-  border: 1px solid #2d3340;
+  border: 1px solid #343e41;
   border-radius: 10px;
-  background: #191e29;
+  background: #1e272b;
 }
 
 .memory-add-form label {
@@ -990,7 +993,7 @@ button {
   padding: 8px 12px;
   border: 0;
   border-radius: 8px;
-  background: linear-gradient(145deg, #ac91f6, #7958dc);
+  background: linear-gradient(145deg, #43796f, #35645d);
   color: white;
   cursor: pointer;
   font-size: 11px;
@@ -1000,7 +1003,7 @@ button {
 .memory-status {
   min-height: 16px;
   margin: 10px 2px 3px;
-  color: #9299aa;
+  color: #99a7a7;
   font-size: 11px;
 }
 
@@ -1016,9 +1019,9 @@ button {
   justify-content: space-between;
   gap: 12px;
   padding: 11px 12px;
-  border: 1px solid #2d3340;
+  border: 1px solid #343e41;
   border-radius: 9px;
-  background: #191e29;
+  background: #1e272b;
 }
 
 .memory-content {

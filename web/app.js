@@ -35,6 +35,7 @@ let startingRecording = false;
 let transcribing = false;
 let recordingFailed = false;
 let voiceStatusHint = "";
+const ACTIVITY_BOTTOM_THRESHOLD = 24;
 const voiceSupported = Boolean(
   navigator.mediaDevices?.getUserMedia && window.MediaRecorder,
 );
@@ -115,6 +116,16 @@ function formatTraceValue(value) {
   return JSON.stringify(value, null, 2) ?? "";
 }
 
+function isActivityAtBottom(entries) {
+  return entries.scrollHeight - entries.scrollTop - entries.clientHeight <= ACTIVITY_BOTTOM_THRESHOLD;
+}
+
+function scrollActivityToBottom(feed) {
+  if (feed.followLatest) {
+    feed.entries.scrollTop = feed.entries.scrollHeight;
+  }
+}
+
 function createActivityFeed() {
   const element = document.createElement("div");
   element.className = "agent-activity";
@@ -150,9 +161,7 @@ function createActivityFeed() {
   const entries = document.createElement("div");
   entries.className = "activity-entries";
   feed.append(summary, entries);
-  element.append(progress, feed);
-  messagesElement.append(element);
-  return {
+  const activity = {
     element,
     feed,
     summary,
@@ -161,7 +170,17 @@ function createActivityFeed() {
     progressEntries,
     progressStatus,
     runs: new Map(),
+    followLatest: true,
   };
+  entries.addEventListener("scroll", () => {
+    activity.followLatest = isActivityAtBottom(entries);
+  });
+  feed.addEventListener("toggle", () => {
+    if (feed.open) scrollActivityToBottom(activity);
+  });
+  element.append(progress, feed);
+  messagesElement.append(element);
+  return activity;
 }
 
 function addActivityCard(feed, title, initial = "") {
@@ -178,7 +197,7 @@ function addActivityCard(feed, title, initial = "") {
   feed.feed.hidden = false;
   const count = feed.entries.children.length;
   feed.summary.textContent = `Agent activity · ${count} ${count === 1 ? "event" : "events"}`;
-  conversation.scrollTop = conversation.scrollHeight;
+  scrollActivityToBottom(feed);
   return { card, body };
 }
 
@@ -194,6 +213,7 @@ function renderTraceEvent(feed, event) {
     if (existing) {
       existing.content += event.content;
       existing.body.textContent = existing.content;
+      scrollActivityToBottom(feed);
     }
     return;
   }
@@ -209,6 +229,7 @@ function renderTraceEvent(feed, event) {
     } else {
       entry.body.textContent = `${content}${calls}` || "(empty AI message)";
     }
+    scrollActivityToBottom(feed);
     return;
   }
   if (event.type === "tool_start") {
@@ -220,6 +241,7 @@ function renderTraceEvent(feed, event) {
     const entry = existing || addActivityCard(feed, `Tool · ${event.name}`);
     entry.card.querySelector(".activity-title").textContent = `Tool · ${event.name} · complete`;
     entry.body.textContent += `\n\nOutput:\n${formatTraceValue(event.output)}`;
+    scrollActivityToBottom(feed);
     return;
   }
   if (event.type === "tool_error") {
@@ -227,6 +249,7 @@ function renderTraceEvent(feed, event) {
     entry.card.classList.add("activity-error");
     entry.card.querySelector(".activity-title").textContent = `Tool · ${event.name} · failed`;
     entry.body.textContent += `\n\nError:\n${event.error}`;
+    scrollActivityToBottom(feed);
     return;
   }
   if (event.type === "retry") {
