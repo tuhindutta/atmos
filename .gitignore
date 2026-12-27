@@ -15,6 +15,8 @@
 !.atmos/skills/evolution/**
 !.atmos/skills/image-generation/
 !.atmos/skills/image-generation/**
+!.atmos/skills/audio/
+!.atmos/skills/audio/**
 *.ipynb
 archieved
 
